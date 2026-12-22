@@ -7,7 +7,7 @@
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance vm:MainViewModel}"
         Title="Simple IP Scan"
-        Width="1180" Height="760" MinWidth="1000" MinHeight="480"
+        Width="1300" Height="800" MinWidth="1000" MinHeight="480"
         WindowStartupLocation="CenterScreen">
 
     <Window.Resources>

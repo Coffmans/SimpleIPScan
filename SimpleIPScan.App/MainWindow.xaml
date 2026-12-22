@@ -7,7 +7,7 @@
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance vm:MainViewModel}"
         Title="Simple IP Scan"
-        Width="1180" Height="760" MinWidth="960" MinHeight="480"
+        Width="1180" Height="760" MinWidth="1000" MinHeight="480"
         WindowStartupLocation="CenterScreen">
 
     <Window.Resources>
@@ -138,7 +138,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MinWidth="360" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="300" MinWidth="240" />
+                <ColumnDefinition Width="330" MinWidth="310" />
             </Grid.ColumnDefinitions>
 
             <TabControl>
@@ -209,7 +209,7 @@
                                                     ElementStyle="{StaticResource CellText}" Binding="{Binding DeviceName}" />
                                 <DataGridTextColumn Header="IP Address" Width="115" MinWidth="110"
                                                     ElementStyle="{StaticResource CellText}" Binding="{Binding Address}" />
-                                <DataGridTextColumn Header="Details" Width="*" MinWidth="110"
+                                <DataGridTextColumn Header="Details" Width="1.5*" MinWidth="110"
                                                     ElementStyle="{StaticResource CellText}" Binding="{Binding Details}" />
                             </DataGrid.Columns>
                         </DataGrid>
@@ -264,8 +264,9 @@
                         </ContentControl.Style>
                         <ContentControl.ContentTemplate>
                             <DataTemplate>
-                                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                    <StackPanel>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,0,-12,0">
+                                    <!-- The margin leaves room for the scroll bar. -->
+                                    <StackPanel Margin="0,0,14,0">
                                         <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold"
                                                    TextWrapping="Wrap" />
                                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
@@ -289,23 +290,30 @@
                                         <TextBlock Style="{StaticResource FieldValue}" Text="{Binding MacAddressDetail}" />
                                         <TextBlock Style="{StaticResource FieldLabel}" Text="Manufacturer" />
                                         <TextBlock Style="{StaticResource FieldValue}" Text="{Binding ManufacturerDetail}" />
-                                        <StackPanel Visibility="{Binding IsKnown, Converter={StaticResource VisibleWhenTrue}}">
-                                            <TextBlock Style="{StaticResource FieldLabel}" Text="First seen" />
-                                            <TextBlock Style="{StaticResource FieldValue}" Text="{Binding FirstSeen}" />
-                                            <TextBlock Style="{StaticResource FieldLabel}" Text="Last seen" />
-                                            <TextBlock Style="{StaticResource FieldValue}" Text="{Binding LastSeen}" />
-                                        </StackPanel>
+                                        <UniformGrid Columns="2"
+                                                     Visibility="{Binding IsKnown, Converter={StaticResource VisibleWhenTrue}}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource FieldLabel}" Text="First seen" />
+                                                <TextBlock Style="{StaticResource FieldValue}" Text="{Binding FirstSeen}" />
+                                            </StackPanel>
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource FieldLabel}" Text="Last seen" />
+                                                <TextBlock Style="{StaticResource FieldValue}" Text="{Binding LastSeen}" />
+                                            </StackPanel>
+                                        </UniformGrid>
 
-                                        <Button Margin="0,20,0,0" HorizontalAlignment="Stretch"
-                                                Content="Open in browser" Click="OpenInBrowser_Click" />
-                                        <Button Margin="0,8,0,0" HorizontalAlignment="Stretch"
-                                                Content="Remote Desktop" Click="RemoteDesktop_Click" />
-                                        <Button Margin="0,8,0,0" HorizontalAlignment="Stretch"
-                                                Content="Copy IP address" Click="CopyAddress_Click" />
-                                        <Button Margin="0,8,0,0" HorizontalAlignment="Stretch"
-                                                Content="Copy MAC address" Click="CopyMacAddress_Click"
-                                                IsEnabled="{Binding HasMacAddress}" />
-                                        <Button Margin="0,8,0,0" HorizontalAlignment="Stretch"
+                                        <UniformGrid Columns="2" Margin="-4,14,-4,0">
+                                            <Button Margin="4" Padding="4,6" HorizontalAlignment="Stretch"
+                                                    Content="Open in browser" Click="OpenInBrowser_Click" />
+                                            <Button Margin="4" Padding="4,6" HorizontalAlignment="Stretch"
+                                                    Content="Remote Desktop" Click="RemoteDesktop_Click" />
+                                            <Button Margin="4" Padding="4,6" HorizontalAlignment="Stretch"
+                                                    Content="Copy IP" Click="CopyAddress_Click" />
+                                            <Button Margin="4" Padding="4,6" HorizontalAlignment="Stretch"
+                                                    Content="Copy MAC" Click="CopyMacAddress_Click"
+                                                    IsEnabled="{Binding HasMacAddress}" />
+                                        </UniformGrid>
+                                        <Button Margin="0,4,0,0" HorizontalAlignment="Stretch"
                                                 Content="Forget this device..." Click="Forget_Click"
                                                 IsEnabled="{Binding IsKnown}" />
                                     </StackPanel>

@@ -7,7 +7,7 @@
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance vm:MainViewModel}"
         Title="Simple IP Scan"
-        Width="1180" Height="760" MinWidth="860" MinHeight="480"
+        Width="1180" Height="760" MinWidth="960" MinHeight="480"
         WindowStartupLocation="CenterScreen">
 
     <Window.Resources>
@@ -21,6 +21,38 @@
 
         <Style x:Key="FieldValue" TargetType="TextBlock">
             <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <!-- The theme's own selected row is hard to read in dark mode, so rows are styled here. -->
+        <Style x:Key="DeviceRow" TargetType="DataGridRow">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="MinHeight" Value="34" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#1F808080" />
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#4D2F8FE0" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="DeviceCell" TargetType="DataGridCell">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Border Background="Transparent" Padding="4,0">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CellText" TargetType="TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
 
         <!-- The color always appears beside the status in words. -->
@@ -107,7 +139,9 @@
             </Grid.ColumnDefinitions>
 
             <DataGrid x:Name="DeviceGrid" AutoGenerateColumns="False" IsReadOnly="True"
-                      SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="None"
+                      SelectionMode="Single" IsSynchronizedWithCurrentItem="False"
+                      RowStyle="{StaticResource DeviceRow}" CellStyle="{StaticResource DeviceCell}"
+                      HeadersVisibility="Column" GridLinesVisibility="None"
                       CanUserReorderColumns="True" CanUserResizeRows="False"
                       AutomationProperties.Name="Devices"
                       SelectedItem="{Binding SelectedDevice}"
@@ -124,9 +158,9 @@
                     </ContextMenu>
                 </DataGrid.ContextMenu>
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="IP Address" Width="130"
+                    <DataGridTextColumn Header="IP Address" Width="120" MinWidth="120" ElementStyle="{StaticResource CellText}"
                                         Binding="{Binding Address}" SortMemberPath="AddressSort" />
-                    <DataGridTemplateColumn Header="Status" Width="180" SortMemberPath="Status">
+                    <DataGridTemplateColumn Header="Status" Width="175" MinWidth="175" SortMemberPath="Status">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal">
@@ -136,9 +170,12 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Host Name" Width="2*" MinWidth="120" Binding="{Binding HostName}" />
-                    <DataGridTextColumn Header="Ping" Width="80" Binding="{Binding Ping}" SortMemberPath="PingSort" />
-                    <DataGridTextColumn Header="Manufacturer" Width="2*" MinWidth="120" Binding="{Binding Manufacturer}" />
+                    <DataGridTextColumn Header="Host Name" Width="*" MinWidth="110"
+                                        ElementStyle="{StaticResource CellText}" Binding="{Binding HostName}" />
+                    <DataGridTextColumn Header="Ping" Width="75" MinWidth="75" ElementStyle="{StaticResource CellText}"
+                                        Binding="{Binding Ping}" SortMemberPath="PingSort" />
+                    <DataGridTextColumn Header="Manufacturer" Width="*" MinWidth="110"
+                                        ElementStyle="{StaticResource CellText}" Binding="{Binding Manufacturer}" />
                 </DataGrid.Columns>
             </DataGrid>
 

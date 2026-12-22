@@ -25,6 +25,10 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        // Do not open larger than a small screen.
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+
         _viewModel = viewModel;
         DataContext = viewModel;
 

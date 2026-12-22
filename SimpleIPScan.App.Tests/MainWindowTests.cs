@@ -66,11 +66,13 @@ public class MainWindowTests
         window.Show();
         await Settle();
         Assert.Equal(Visibility.Visible, window.EmptyMessage.Visibility);
+        Assert.InRange(window.ActualWidth, window.MinWidth, SystemParameters.WorkArea.Width);
         Capture(window, "1-empty");
 
         await model.ScanAsync();
         await Settle();
         Assert.Equal(5, window.DeviceGrid.Items.Count);
+        Assert.Null(model.SelectedDevice);
         Assert.Equal(Visibility.Collapsed, window.EmptyMessage.Visibility);
 
         window.DeviceGrid.SelectedIndex = 0;
@@ -84,7 +86,8 @@ public class MainWindowTests
         Capture(window, "3-dark");
 
         model.SearchText = "printer";
-        Assert.Equal(1, window.DeviceGrid.Items.Count);
+        Assert.Single(window.DeviceGrid.Items);
+        Assert.Null(model.SelectedDevice); // The selected router is hidden, and nothing replaces it.
         model.SearchText = "";
         model.ShowUnused = true;
         Assert.Equal(254, window.DeviceGrid.Items.Count);

@@ -8,14 +8,22 @@ I could have easily found a free IP scanner but I wanted to create one that fits
 
 It checks every address in the desired range (start to end) and shows, for each one:
 
-- **Status**: *Online* if a device answered, or *Offline, name in DNS* if nothing answered but DNS still has a name for the address
-- **Host name**, from reverse DNS
+- **Status**: *Online* if a device answered, *Offline* if it was found by an earlier scan but did not answer this one, or *Offline, name in DNS* if only DNS knows about the address
+- **Name**: the one you gave the device, or its host name from reverse DNS
 - **Ping** time (*No reply* means the device ignores pings but was found with ARP)
 - **MAC address** and **manufacturer**, for devices on the same subnet as your computer
 
 Many phones use a randomized MAC address, so their manufacturer cannot be shown.
 
 You can sort and search the list, export it as a CSV file, and open a device in your browser or with Remote Desktop. The window follows the Windows light or dark theme unless you choose one.
+
+## History
+
+Devices are remembered between scans. Each scan is compared with the ones before it, and the **Changes** tab lists new devices, devices that came online or went offline, and changed addresses and host names.
+
+A device is recognized by its MAC address, so its name and history stay with it when its IP address changes. Devices on another subnet have no MAC address, so they are recognized by IP address only. A device that changes its randomized MAC address counts as new.
+
+The history is in `%LOCALAPPDATA%\SimpleIPScan\history.db`. It never leaves your computer.
 
 ## Building
 

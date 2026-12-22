@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using System.Data.Common;
+using SimpleIPScan.Core.History;
 
 namespace SimpleIPScan.Core.ViewModels;
 
@@ -7,11 +9,17 @@ namespace SimpleIPScan.Core.ViewModels;
 /// <remarks>Not thread-safe: use it from the UI thread only.</remarks>
 public sealed class MainViewModel : ObservableObject
 {
+    private const int MaxChanges = 1000;
+
     private readonly Func<NetworkScanner> _createScanner;
+    private readonly DeviceHistory? _history;
 
     // Filled by the scan's threads and emptied by ShowPendingResults.
     private readonly ConcurrentQueue<ScanResult> _pending = new();
     private readonly List<uint> _order = [];
+    private readonly List<ScanResult> _results = [];
+
+    private DeviceMatcher _matcher = new([]);
 
     private CancellationTokenSource? _cancellation;
     private bool _isCancelling;
@@ -23,11 +31,14 @@ public sealed class MainViewModel : ObservableObject
     private string _statusText = "Ready to scan";
     private int _progressMaximum = 1;
     private int _onlineCount;
+    private int _scannedCount;
     private DeviceViewModel? _selectedDevice;
 
-    public MainViewModel(Func<NetworkScanner> createScanner, LocalSubnet? subnet)
+    /// <param name="history">Where to remember devices, or null to forget them after each scan.</param>
+    public MainViewModel(Func<NetworkScanner> createScanner, LocalSubnet? subnet, DeviceHistory? history = null)
     {
         _createScanner = createScanner;
+        _history = history;
 
         if (subnet is not null)
         {
@@ -35,13 +46,30 @@ public sealed class MainViewModel : ObservableObject
             _startAddress = start.ToString();
             _endAddress = end.ToString();
         }
+
+        UseHistory(store =>
+        {
+            foreach (var device in store.GetDevices().OrderBy(device => IpRange.ToUInt32(device.Address)))
+            {
+                Devices.Add(new DeviceViewModel(device.Address, null, device, DeviceState.NotChecked, Rename));
+            }
+
+            LoadChanges(store);
+        });
     }
 
     /// <summary>Raised when a different set of devices should be visible.</summary>
     public event EventHandler? FilterChanged;
 
-    /// <summary>Every scanned address, used or not, in address order.</summary>
+    /// <summary>
+    /// Every scanned address, used or not, in address order. Before the first scan, the remembered devices.
+    /// </summary>
     public ObservableCollection<DeviceViewModel> Devices { get; } = [];
+
+    /// <summary>What changed between scans, newest first.</summary>
+    public ObservableCollection<ChangeViewModel> Changes { get; } = [];
+
+    public string ChangesTitle => Changes.Count == 0 ? "Changes" : $"Changes ({Changes.Count:N0})";
 
     public string StartAddress { get => _startAddress; set => Set(ref _startAddress, value); }
     public string EndAddress { get => _endAddress; set => Set(ref _endAddress, value); }
@@ -80,7 +108,7 @@ public sealed class MainViewModel : ObservableObject
     public string StatusText { get => _statusText; private set => Set(ref _statusText, value); }
     public int ProgressMaximum { get => _progressMaximum; private set => Set(ref _progressMaximum, value); }
     public int OnlineCount { get => _onlineCount; private set => Set(ref _onlineCount, value); }
-    public int ScannedCount => Devices.Count;
+    public int ScannedCount { get => _scannedCount; private set => Set(ref _scannedCount, value); }
 
     public bool IsScanning => _cancellation is not null;
     public bool IsIdle => !IsScanning;
@@ -88,7 +116,7 @@ public sealed class MainViewModel : ObservableObject
     public string ScanButtonText => IsScanning ? "Cancel" : "Scan";
 
     public bool IsVisible(DeviceViewModel device) =>
-        (ShowUnused || device.Status != HostStatus.NotFound) &&
+        (ShowUnused || device.State != DeviceState.Unused) &&
         (SearchText.Trim() is not { Length: > 0 } text || device.Contains(text));
 
     public void Cancel()
@@ -121,14 +149,16 @@ public sealed class MainViewModel : ObservableObject
         SelectedDevice = null;
         _pending.Clear();
         _order.Clear();
+        _results.Clear();
         Devices.Clear();
         OnlineCount = 0;
+        ScannedCount = 0;
         ProgressMaximum = range.Count;
-        OnPropertyChanged(nameof(ScannedCount));
         StatusText = $"Scanning {range.Count:N0} addresses...";
 
         using var cancellation = new CancellationTokenSource();
         SetCancellation(cancellation);
+        UseHistory(store => _matcher = new DeviceMatcher(store.GetDevices()));
         try
         {
             // Task.Run keeps the scan's setup work from freezing the window.
@@ -137,6 +167,7 @@ public sealed class MainViewModel : ObservableObject
 
             ShowPendingResults();
             StatusText = Describe(summary, range);
+            UseHistory(store => Record(store, range, summary));
         }
         catch (Exception e)
         {
@@ -161,8 +192,16 @@ public sealed class MainViewModel : ObservableObject
         var online = OnlineCount;
         while (_pending.TryDequeue(out var result))
         {
+            var state = result.Status switch
+            {
+                HostStatus.Online => DeviceState.Online,
+                HostStatus.NameOnly => DeviceState.NameOnly,
+                _ => DeviceState.Unused,
+            };
+            var device = new DeviceViewModel(result.Address, result, _matcher.Find(result), state, Rename);
+
             // Results arrive out of order, so insert each one in its place.
-            var device = new DeviceViewModel(result);
+            _results.Add(result);
             var index = ~_order.BinarySearch(device.AddressSort);
             _order.Insert(index, device.AddressSort);
             Devices.Insert(index, device);
@@ -174,7 +213,144 @@ public sealed class MainViewModel : ObservableObject
         }
 
         OnlineCount = online;
-        OnPropertyChanged(nameof(ScannedCount));
+        ScannedCount = _results.Count;
+    }
+
+    /// <summary>Deletes a device from the history.</summary>
+    public void Forget(DeviceViewModel device)
+    {
+        if (device.Known is not { } known || IsScanning)
+        {
+            return;
+        }
+
+        UseHistory(store =>
+        {
+            store.Forget(known.Id);
+
+            foreach (var row in RowsFor(known.Id))
+            {
+                if (row.IsOnline)
+                {
+                    row.Update(null, DeviceState.Online);
+                }
+                else
+                {
+                    Devices.Remove(row);
+                }
+            }
+
+            LoadChanges(store);
+        });
+    }
+
+    private void Rename(DeviceViewModel device, string? name)
+    {
+        var id = device.Known!.Id;
+        UseHistory(store =>
+        {
+            store.SetCustomName(id, name);
+            foreach (var row in RowsFor(id))
+            {
+                row.Update(row.Known! with { CustomName = name }, row.State);
+            }
+
+            LoadChanges(store);
+        });
+    }
+
+    // A device that answers at several addresses has several rows.
+    private List<DeviceViewModel> RowsFor(long deviceId) =>
+        Devices.Where(row => row.Known?.Id == deviceId).ToList();
+
+    private void Record(DeviceHistory store, IpRange range, ScanSummary summary)
+    {
+        if (store.RecordScan(range, _results, summary.Cancelled) is not { } scan)
+        {
+            StatusText += ". Nothing answered, so the history was not changed";
+            return;
+        }
+
+        var offline = scan.Offline
+            .OrderByDescending(device => device.LastSeen)
+            .ToLookup(device => IpRange.ToUInt32(device.Address));
+
+        // Backwards, so that adding rows does not move the ones still to do.
+        for (var index = Devices.Count - 1; index >= 0; index--)
+        {
+            var row = Devices[index];
+            var missing = offline[row.AddressSort].ToList();
+
+            if (row.IsOnline)
+            {
+                var known = scan.Online[row.IpAddress];
+                row.Update(known, scan.NewDeviceIds.Contains(known.Id) ? DeviceState.New : DeviceState.Online);
+            }
+            else if (missing.Count > 0)
+            {
+                row.Update(missing[0], DeviceState.Offline);
+                missing.RemoveAt(0);
+            }
+
+            // Several devices may have used the same address at different times.
+            foreach (var device in missing)
+            {
+                Devices.Insert(index + 1, new DeviceViewModel(device.Address, null, device, DeviceState.Offline, Rename));
+            }
+        }
+
+        // Rows that were unused may now show a remembered device.
+        FilterChanged?.Invoke(this, EventArgs.Empty);
+        LoadChanges(store);
+        StatusText += scan.IsFirstScan
+            ? ". Later scans will show what changed"
+            : Describe(scan.ChangeCounts);
+    }
+
+    private void LoadChanges(DeviceHistory store)
+    {
+        Changes.Clear();
+        foreach (var change in store.GetChanges(MaxChanges))
+        {
+            Changes.Add(new ChangeViewModel(change));
+        }
+
+        OnPropertyChanged(nameof(ChangesTitle));
+    }
+
+    /// <summary>Problems with the history file are shown, but never stop a scan.</summary>
+    private void UseHistory(Action<DeviceHistory> action)
+    {
+        if (_history is null)
+        {
+            return;
+        }
+
+        try
+        {
+            action(_history);
+        }
+        catch (DbException e)
+        {
+            Error = $"The device history could not be used. {e.Message}";
+        }
+    }
+
+    private static string Describe(IReadOnlyDictionary<ChangeKind, int> changes)
+    {
+        if (changes.Count == 0)
+        {
+            return ". Nothing changed";
+        }
+
+        return ". " + string.Join(", ", changes.OrderBy(entry => entry.Key).Select(entry => entry.Key switch
+        {
+            ChangeKind.NewDevice => $"{entry.Value:N0} new",
+            ChangeKind.CameOnline => $"{entry.Value:N0} came online",
+            ChangeKind.WentOffline => $"{entry.Value:N0} went offline",
+            ChangeKind.AddressChanged => $"{entry.Value:N0} changed address",
+            _ => $"{entry.Value:N0} changed host name",
+        }));
     }
 
     private void SetCancellation(CancellationTokenSource? cancellation)

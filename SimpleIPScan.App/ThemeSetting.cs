@@ -13,8 +13,7 @@ public enum Theme
 /// <summary>Applies the theme and remembers the choice between runs.</summary>
 public static class ThemeSetting
 {
-    private static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SimpleIPScan", "theme.txt");
+    private static readonly string FilePath = Path.Combine(App.DataFolder, "theme.txt");
 
     public static Theme Load()
     {

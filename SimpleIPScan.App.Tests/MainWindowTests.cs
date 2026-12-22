@@ -1,10 +1,12 @@
 using System.Diagnostics;
-using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Net.NetworkInformation;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using SimpleIPScan.App;
 using SimpleIPScan.Core;
@@ -56,7 +58,8 @@ public class MainWindowTests
                 _ => null,
             }),
         };
-        var model = new MainViewModel(() => new NetworkScanner(network, network, network), subnet: null)
+        using var file = new TemporaryHistory();
+        var model = new MainViewModel(() => new NetworkScanner(network, network, network), subnet: null, file.History)
         {
             StartAddress = "192.168.1.1",
             EndAddress = "192.168.1.254",
@@ -79,14 +82,48 @@ public class MainWindowTests
         await Settle();
         Assert.Equal("router.home", model.SelectedDevice?.Title);
         Assert.Equal(Visibility.Visible, window.DetailsPanel.Visibility);
+
+        // Name the router by typing, then scan again a day later with some changes.
+        var nameBox = Descendants(window.DetailsPanel).OfType<TextBox>().First();
+        nameBox.Text = "Main router";
+        nameBox.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, Key.Enter)
+        {
+            RoutedEvent = Keyboard.KeyDownEvent,
+        });
+        Assert.Equal("Main router", model.Devices[0].Name);
+
+        file.Now += TimeSpan.FromDays(1);
+        var (ping, mac) = (network.Ping, network.Mac);
+        network.Ping = (address, token) =>
+            address == "192.168.1.31" ? Task.FromResult<TimeSpan?>(null) : ping(address, token);
+        network.Mac = address => address switch
+        {
+            "192.168.1.44" => null,
+            "192.168.1.45" => mac("192.168.1.44"),
+            "192.168.1.77" => PhysicalAddress.Parse("00-55-DA-11-23-45"),
+            _ => mac(address),
+        };
+        await model.ScanAsync();
+        await Settle();
+        Assert.Equal(6, window.DeviceGrid.Items.Count);
+        window.DeviceGrid.SelectedIndex = 0;
+        await Settle();
         Capture(window, "2-light");
 
         ThemeSetting.Apply(Theme.Dark);
         await Settle();
         Capture(window, "3-dark");
 
+        var tabs = (TabControl)((TabItem)((FrameworkElement)window.DeviceGrid.Parent).Parent).Parent;
+        tabs.SelectedIndex = 1;
+        await Settle();
+        Assert.Equal(3, window.ChangeGrid.Items.Count);
+        Capture(window, "5-changes");
+        tabs.SelectedIndex = 0;
+        await Settle();
+
         model.SearchText = "printer";
-        Assert.Single(window.DeviceGrid.Items);
+        Assert.Single(window.DeviceGrid.Items); // Offline, but remembered
         Assert.Null(model.SelectedDevice); // The selected router is hidden, and nothing replaces it.
         model.SearchText = "";
         model.ShowUnused = true;
@@ -104,6 +141,19 @@ public class MainWindowTests
         Assert.Equal("", bindingErrors.ToString());
     });
 
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, index);
+            yield return child;
+            foreach (var descendant in Descendants(child))
+            {
+                yield return descendant;
+            }
+        }
+    }
+
     private static Task Settle() => Task.Delay(700);
 
     private static void Capture(Window window, string name)
@@ -113,13 +163,13 @@ public class MainWindowTests
             return;
         }
 
-        var origin = window.PointToScreen(new System.Windows.Point(0, 0));
+        var origin = window.PointToScreen(new Point(0, 0));
         var content = (FrameworkElement)window.Content;
         var scale = PresentationSource.FromVisual(window)!.CompositionTarget.TransformToDevice.M11;
-        using var bitmap = new Bitmap(
+        using var bitmap = new System.Drawing.Bitmap(
             (int)((content.ActualWidth + content.Margin.Left + content.Margin.Right) * scale),
             (int)((content.ActualHeight + content.Margin.Top + content.Margin.Bottom) * scale));
-        using (var graphics = Graphics.FromImage(bitmap))
+        using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
         {
             graphics.CopyFromScreen((int)origin.X, (int)origin.Y, 0, 0, bitmap.Size);
         }

@@ -120,15 +120,16 @@ public class MainViewModelTests
     [Fact]
     public void Csv_quotes_values_and_disarms_formulas()
     {
-        var device = new DeviceViewModel(new ScanResult
+        var result = new ScanResult
         {
             Address = IPAddress.Parse("10.0.0.5"),
             PingTime = TimeSpan.FromMilliseconds(4),
             HostName = "=cmd|\"x\",1",
-        });
+        };
+        var device = new DeviceViewModel(result.Address, result, known: null, DeviceState.Online);
         var writer = new StringWriter();
         CsvExport.Write(writer, [device]);
 
-        Assert.Equal("\"10.0.0.5\",\"Online\",\"'=cmd|\"\"x\"\",1\",\"4 ms\",\"\",\"\"", writer.ToString().Split("\r\n")[1]);
+        Assert.Equal("\"10.0.0.5\",\"Online\",\"'=cmd|\"\"x\"\",1\",\"4 ms\",\"\",\"\",\"\",\"\"", writer.ToString().Split("\r\n")[1]);
     }
 }

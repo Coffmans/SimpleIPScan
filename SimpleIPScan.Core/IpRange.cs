@@ -33,6 +33,12 @@ public sealed class IpRange
         }
     }
 
+    public bool Contains(IPAddress address)
+    {
+        var value = ToUInt32(address);
+        return value >= _start && value - _start < (uint)Count;
+    }
+
     public static bool TryCreate(
         string? start,
         string? end,

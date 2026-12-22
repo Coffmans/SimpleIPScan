@@ -19,6 +19,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="..\SimpleIPScan.Tests\FakeNetwork.cs" Link="FakeNetwork.cs" />
+    <Compile Include="..\SimpleIPScan.Tests\TemporaryHistory.cs" Link="TemporaryHistory.cs" />
   </ItemGroup>
 
   <ItemGroup>

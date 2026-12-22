@@ -63,10 +63,13 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Fill" Value="#8A8A8A" />
             <Style.Triggers>
-                <DataTrigger Binding="{Binding Status}" Value="Online">
+                <DataTrigger Binding="{Binding State}" Value="New">
+                    <Setter Property="Fill" Value="#2F8FE0" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="Online">
                     <Setter Property="Fill" Value="#2EA043" />
                 </DataTrigger>
-                <DataTrigger Binding="{Binding Status}" Value="NameOnly">
+                <DataTrigger Binding="{Binding State}" Value="NameOnly">
                     <Setter Property="Fill" Value="#D29922" />
                 </DataTrigger>
             </Style.Triggers>
@@ -138,50 +141,96 @@
                 <ColumnDefinition Width="300" MinWidth="240" />
             </Grid.ColumnDefinitions>
 
-            <DataGrid x:Name="DeviceGrid" AutoGenerateColumns="False" IsReadOnly="True"
-                      SelectionMode="Single" IsSynchronizedWithCurrentItem="False"
-                      RowStyle="{StaticResource DeviceRow}" CellStyle="{StaticResource DeviceCell}"
-                      HeadersVisibility="Column" GridLinesVisibility="None"
-                      CanUserReorderColumns="True" CanUserResizeRows="False"
-                      AutomationProperties.Name="Devices"
-                      SelectedItem="{Binding SelectedDevice}"
-                      PreviewMouseRightButtonDown="DeviceGrid_PreviewMouseRightButtonDown"
-                      ContextMenuOpening="DeviceGrid_ContextMenuOpening">
-                <DataGrid.ContextMenu>
-                    <ContextMenu>
-                        <MenuItem Header="Open in browser" Click="OpenInBrowser_Click" />
-                        <MenuItem Header="Remote Desktop" Click="RemoteDesktop_Click" />
-                        <Separator />
-                        <MenuItem Header="Copy IP address" Click="CopyAddress_Click" />
-                        <MenuItem Header="Copy MAC address" Click="CopyMacAddress_Click"
-                                  IsEnabled="{Binding SelectedDevice.HasMacAddress, FallbackValue=False}" />
-                    </ContextMenu>
-                </DataGrid.ContextMenu>
-                <DataGrid.Columns>
-                    <DataGridTextColumn Header="IP Address" Width="120" MinWidth="120" ElementStyle="{StaticResource CellText}"
-                                        Binding="{Binding Address}" SortMemberPath="AddressSort" />
-                    <DataGridTemplateColumn Header="Status" Width="175" MinWidth="175" SortMemberPath="Status">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal">
-                                    <Ellipse Style="{StaticResource StatusDot}" />
-                                    <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Host Name" Width="*" MinWidth="110"
-                                        ElementStyle="{StaticResource CellText}" Binding="{Binding HostName}" />
-                    <DataGridTextColumn Header="Ping" Width="75" MinWidth="75" ElementStyle="{StaticResource CellText}"
-                                        Binding="{Binding Ping}" SortMemberPath="PingSort" />
-                    <DataGridTextColumn Header="Manufacturer" Width="*" MinWidth="110"
-                                        ElementStyle="{StaticResource CellText}" Binding="{Binding Manufacturer}" />
-                </DataGrid.Columns>
-            </DataGrid>
+            <TabControl>
+                <TabItem Header="Devices">
+                    <Grid>
+                        <DataGrid x:Name="DeviceGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                                  SelectionMode="Single" IsSynchronizedWithCurrentItem="False"
+                                  RowStyle="{StaticResource DeviceRow}" CellStyle="{StaticResource DeviceCell}"
+                                  HeadersVisibility="Column" GridLinesVisibility="None"
+                                  CanUserReorderColumns="True" CanUserResizeRows="False"
+                                  AutomationProperties.Name="Devices"
+                                  SelectedItem="{Binding SelectedDevice}"
+                                  PreviewMouseRightButtonDown="DeviceGrid_PreviewMouseRightButtonDown"
+                                  ContextMenuOpening="DeviceGrid_ContextMenuOpening">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Open in browser" Click="OpenInBrowser_Click" />
+                                    <MenuItem Header="Remote Desktop" Click="RemoteDesktop_Click" />
+                                    <Separator />
+                                    <MenuItem Header="Copy IP address" Click="CopyAddress_Click" />
+                                    <MenuItem Header="Copy MAC address" Click="CopyMacAddress_Click"
+                                              IsEnabled="{Binding SelectedDevice.HasMacAddress, FallbackValue=False}" />
+                                    <Separator />
+                                    <MenuItem Header="Forget this device..." Click="Forget_Click"
+                                              IsEnabled="{Binding SelectedDevice.IsKnown, FallbackValue=False}" />
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="IP Address" Width="120" MinWidth="120" ElementStyle="{StaticResource CellText}"
+                                                    Binding="{Binding Address}" SortMemberPath="AddressSort" />
+                                <DataGridTemplateColumn Header="Status" Width="175" MinWidth="175" SortMemberPath="State">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Style="{StaticResource StatusDot}" />
+                                                <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Name" Width="*" MinWidth="110"
+                                                    ElementStyle="{StaticResource CellText}" Binding="{Binding Name}" />
+                                <DataGridTextColumn Header="Ping" Width="75" MinWidth="75" ElementStyle="{StaticResource CellText}"
+                                                    Binding="{Binding Ping}" SortMemberPath="PingSort" />
+                                <DataGridTextColumn Header="Manufacturer" Width="*" MinWidth="110"
+                                                    ElementStyle="{StaticResource CellText}" Binding="{Binding Manufacturer}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
 
-            <TextBlock x:Name="EmptyMessage" IsHitTestVisible="False" TextWrapping="Wrap" Margin="24"
-                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="EmptyMessage" IsHitTestVisible="False" TextWrapping="Wrap" Margin="24"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </Grid>
+                </TabItem>
+                <TabItem Header="{Binding ChangesTitle}">
+                    <Grid>
+                        <DataGrid x:Name="ChangeGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                                  SelectionMode="Single" IsSynchronizedWithCurrentItem="False"
+                                  RowStyle="{StaticResource DeviceRow}" CellStyle="{StaticResource DeviceCell}"
+                                  HeadersVisibility="Column" GridLinesVisibility="None" CanUserResizeRows="False"
+                                  AutomationProperties.Name="Changes" ItemsSource="{Binding Changes}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="When" Width="150" MinWidth="110" SortMemberPath="TimeSort"
+                                                    ElementStyle="{StaticResource CellText}" Binding="{Binding Time}" />
+                                <DataGridTextColumn Header="Change" Width="120" MinWidth="110"
+                                                    ElementStyle="{StaticResource CellText}" Binding="{Binding KindText}" />
+                                <DataGridTextColumn Header="Device" Width="*" MinWidth="110"
+                                                    ElementStyle="{StaticResource CellText}" Binding="{Binding DeviceName}" />
+                                <DataGridTextColumn Header="IP Address" Width="115" MinWidth="110"
+                                                    ElementStyle="{StaticResource CellText}" Binding="{Binding Address}" />
+                                <DataGridTextColumn Header="Details" Width="*" MinWidth="110"
+                                                    ElementStyle="{StaticResource CellText}" Binding="{Binding Details}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="Nothing has changed yet. Each scan is compared with the ones before it."
+                                   IsHitTestVisible="False" TextWrapping="Wrap" Margin="24"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Changes.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                </TabItem>
+            </TabControl>
 
             <GridSplitter Grid.Column="1" Width="12" HorizontalAlignment="Center" Background="Transparent" />
 
@@ -224,6 +273,12 @@
                                             <TextBlock Text="{Binding StatusText}" />
                                         </StackPanel>
 
+                                        <TextBlock Style="{StaticResource FieldLabel}" Text="Your name for this device" />
+                                        <TextBox AutomationProperties.Name="Your name for this device" MaxLength="100"
+                                                 ToolTip="Press Enter to save. Leave empty to use the host name."
+                                                 Text="{Binding CustomName, UpdateSourceTrigger=LostFocus}"
+                                                 IsEnabled="{Binding IsKnown}" KeyDown="NameBox_KeyDown" />
+
                                         <TextBlock Style="{StaticResource FieldLabel}" Text="IP address" />
                                         <TextBlock Style="{StaticResource FieldValue}" Text="{Binding Address}" />
                                         <TextBlock Style="{StaticResource FieldLabel}" Text="Host name" />
@@ -234,6 +289,12 @@
                                         <TextBlock Style="{StaticResource FieldValue}" Text="{Binding MacAddressDetail}" />
                                         <TextBlock Style="{StaticResource FieldLabel}" Text="Manufacturer" />
                                         <TextBlock Style="{StaticResource FieldValue}" Text="{Binding ManufacturerDetail}" />
+                                        <StackPanel Visibility="{Binding IsKnown, Converter={StaticResource VisibleWhenTrue}}">
+                                            <TextBlock Style="{StaticResource FieldLabel}" Text="First seen" />
+                                            <TextBlock Style="{StaticResource FieldValue}" Text="{Binding FirstSeen}" />
+                                            <TextBlock Style="{StaticResource FieldLabel}" Text="Last seen" />
+                                            <TextBlock Style="{StaticResource FieldValue}" Text="{Binding LastSeen}" />
+                                        </StackPanel>
 
                                         <Button Margin="0,20,0,0" HorizontalAlignment="Stretch"
                                                 Content="Open in browser" Click="OpenInBrowser_Click" />
@@ -244,6 +305,9 @@
                                         <Button Margin="0,8,0,0" HorizontalAlignment="Stretch"
                                                 Content="Copy MAC address" Click="CopyMacAddress_Click"
                                                 IsEnabled="{Binding HasMacAddress}" />
+                                        <Button Margin="0,8,0,0" HorizontalAlignment="Stretch"
+                                                Content="Forget this device..." Click="Forget_Click"
+                                                IsEnabled="{Binding IsKnown}" />
                                     </StackPanel>
                                 </ScrollViewer>
                             </DataTemplate>

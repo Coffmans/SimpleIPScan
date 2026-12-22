@@ -63,6 +63,13 @@ public partial class MainWindow : Window
         }));
     }
 
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        // Keep a name that is still being typed.
+        SaveName(Keyboard.FocusedElement);
+        base.OnClosing(e);
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         _resultsTimer.Stop();
@@ -145,6 +152,40 @@ public partial class MainWindow : Window
         if (_viewModel.SelectedDevice is { } device)
         {
             Launch(new ProcessStartInfo("mstsc.exe", $"/v:{device.Address}") { UseShellExecute = true });
+        }
+    }
+
+    private void NameBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            SaveName(sender);
+        }
+    }
+
+    private static void SaveName(object? textBox) =>
+        (textBox as TextBox)?.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+
+    private void Forget_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SelectedDevice is not { IsKnown: true } device)
+        {
+            return;
+        }
+
+        if (_viewModel.IsScanning)
+        {
+            MessageBox.Show(this, "Please wait for the scan to finish first.", Title);
+            return;
+        }
+
+        var answer = MessageBox.Show(this,
+            $"Forget \"{device.Title}\"?\n\nIts name and history will be deleted. If it is found again, it will count as a new device.",
+            Title, MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+        if (answer == MessageBoxResult.OK)
+        {
+            _viewModel.Forget(device);
         }
     }
 

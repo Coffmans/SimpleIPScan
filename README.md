@@ -4,6 +4,8 @@ I wanted to scan my network to discover the devices on my network associated wit
 
 I could have easily found a free IP scanner but I wanted to create one that fits my needs.
 
+![The main window, showing example devices](docs/screenshot.png)
+
 It checks every address in the desired range (start to end) and shows, for each one:
 
 - **Status**: *Online* if a device answered, or *Offline, name in DNS* if nothing answered but DNS still has a name for the address
@@ -30,10 +32,3 @@ dotnet test
 | `SimpleIPScan.Core` | The scanning code and the window's logic, with no user interface code |
 | `SimpleIPScan.Tests` | Tests for `SimpleIPScan.Core` |
 | `SimpleIPScan.App.Tests` | Opens the real window with a made-up network |
-
-## Screenshot
-
-This is from an earlier version.
-
-<img width="607" height="787" alt="image" src="https://github.com/user-attachments/assets/723bcb06-f842-4baa-bc50-952f51fcff24" />
-

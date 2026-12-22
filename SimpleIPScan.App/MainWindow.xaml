@@ -131,6 +131,9 @@
                          Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
                 <CheckBox Content="Show unused addresses" Margin="16,0,0,0" VerticalAlignment="Center"
                           IsChecked="{Binding ShowUnused}" />
+                <CheckBox Content="Identify devices" Margin="16,0,0,0" VerticalAlignment="Center"
+                          ToolTip="After a scan, check each device's common ports, web page and announcements to find out what it is"
+                          IsChecked="{Binding IdentifyDevices}" IsEnabled="{Binding IsIdle}" />
             </StackPanel>
         </StackPanel>
 
@@ -167,9 +170,9 @@
                                 </ContextMenu>
                             </DataGrid.ContextMenu>
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="IP Address" Width="120" MinWidth="120" ElementStyle="{StaticResource CellText}"
+                                <DataGridTextColumn Header="IP Address" Width="115" MinWidth="110" ElementStyle="{StaticResource CellText}"
                                                     Binding="{Binding Address}" SortMemberPath="AddressSort" />
-                                <DataGridTemplateColumn Header="Status" Width="175" MinWidth="175" SortMemberPath="State">
+                                <DataGridTemplateColumn Header="Status" Width="130" MinWidth="130" SortMemberPath="State">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal">
@@ -181,7 +184,9 @@
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="Name" Width="*" MinWidth="110"
                                                     ElementStyle="{StaticResource CellText}" Binding="{Binding Name}" />
-                                <DataGridTextColumn Header="Ping" Width="75" MinWidth="75" ElementStyle="{StaticResource CellText}"
+                                <DataGridTextColumn Header="Type" Width="110" MinWidth="90"
+                                                    ElementStyle="{StaticResource CellText}" Binding="{Binding Type}" />
+                                <DataGridTextColumn Header="Ping" Width="72" MinWidth="72" ElementStyle="{StaticResource CellText}"
                                                     Binding="{Binding Ping}" SortMemberPath="PingSort" />
                                 <DataGridTextColumn Header="Manufacturer" Width="*" MinWidth="110"
                                                     ElementStyle="{StaticResource CellText}" Binding="{Binding Manufacturer}" />
@@ -280,16 +285,27 @@
                                                  Text="{Binding CustomName, UpdateSourceTrigger=LostFocus}"
                                                  IsEnabled="{Binding IsKnown}" KeyDown="NameBox_KeyDown" />
 
-                                        <TextBlock Style="{StaticResource FieldLabel}" Text="IP address" />
-                                        <TextBlock Style="{StaticResource FieldValue}" Text="{Binding Address}" />
-                                        <TextBlock Style="{StaticResource FieldLabel}" Text="Host name" />
-                                        <TextBlock Style="{StaticResource FieldValue}" Text="{Binding HostNameDetail}" />
-                                        <TextBlock Style="{StaticResource FieldLabel}" Text="Ping" />
-                                        <TextBlock Style="{StaticResource FieldValue}" Text="{Binding PingDetail}" />
-                                        <TextBlock Style="{StaticResource FieldLabel}" Text="MAC address" />
-                                        <TextBlock Style="{StaticResource FieldValue}" Text="{Binding MacAddressDetail}" />
-                                        <TextBlock Style="{StaticResource FieldLabel}" Text="Manufacturer" />
-                                        <TextBlock Style="{StaticResource FieldValue}" Text="{Binding ManufacturerDetail}" />
+                                        <UniformGrid Columns="2" Margin="-4,14,-4,0">
+                                            <Button Margin="4" Padding="4,6" HorizontalAlignment="Stretch"
+                                                    Content="Open in browser" Click="OpenInBrowser_Click" />
+                                            <Button Margin="4" Padding="4,6" HorizontalAlignment="Stretch"
+                                                    Content="Remote Desktop" Click="RemoteDesktop_Click" />
+                                            <Button Margin="4" Padding="4,6" HorizontalAlignment="Stretch"
+                                                    Content="Copy IP" Click="CopyAddress_Click" />
+                                            <Button Margin="4" Padding="4,6" HorizontalAlignment="Stretch"
+                                                    Content="Copy MAC" Click="CopyMacAddress_Click"
+                                                    IsEnabled="{Binding HasMacAddress}" />
+                                        </UniformGrid>
+                                        <ItemsControl ItemsSource="{Binding Fields}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel>
+                                                        <TextBlock Style="{StaticResource FieldLabel}" Text="{Binding Label}" />
+                                                        <TextBlock Style="{StaticResource FieldValue}" Text="{Binding Value}" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                         <UniformGrid Columns="2"
                                                      Visibility="{Binding IsKnown, Converter={StaticResource VisibleWhenTrue}}">
                                             <StackPanel>
@@ -302,18 +318,7 @@
                                             </StackPanel>
                                         </UniformGrid>
 
-                                        <UniformGrid Columns="2" Margin="-4,14,-4,0">
-                                            <Button Margin="4" Padding="4,6" HorizontalAlignment="Stretch"
-                                                    Content="Open in browser" Click="OpenInBrowser_Click" />
-                                            <Button Margin="4" Padding="4,6" HorizontalAlignment="Stretch"
-                                                    Content="Remote Desktop" Click="RemoteDesktop_Click" />
-                                            <Button Margin="4" Padding="4,6" HorizontalAlignment="Stretch"
-                                                    Content="Copy IP" Click="CopyAddress_Click" />
-                                            <Button Margin="4" Padding="4,6" HorizontalAlignment="Stretch"
-                                                    Content="Copy MAC" Click="CopyMacAddress_Click"
-                                                    IsEnabled="{Binding HasMacAddress}" />
-                                        </UniformGrid>
-                                        <Button Margin="0,4,0,0" HorizontalAlignment="Stretch"
+                                        <Button Margin="0,16,0,0" HorizontalAlignment="Stretch"
                                                 Content="Forget this device..." Click="Forget_Click"
                                                 IsEnabled="{Binding IsKnown}" />
                                     </StackPanel>
@@ -330,7 +335,7 @@
                        Text="{Binding OnlineCount, StringFormat='Online: {0:N0}'}" />
             <ProgressBar DockPanel.Dock="Right" Width="200" Margin="16,0" VerticalAlignment="Center"
                          AutomationProperties.Name="Scan progress"
-                         Maximum="{Binding ProgressMaximum}" Value="{Binding ScannedCount, Mode=OneWay}"
+                         Maximum="{Binding ProgressMaximum}" Value="{Binding Progress, Mode=OneWay}"
                          Visibility="{Binding IsScanning, Converter={StaticResource VisibleWhenTrue}}" />
             <TextBlock Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" />
         </DockPanel>

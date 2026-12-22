@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using SimpleIPScan.Core;
 using SimpleIPScan.Core.History;
+using SimpleIPScan.Core.Identification;
 using SimpleIPScan.Core.ViewModels;
 
 namespace SimpleIPScan.App;
@@ -20,7 +21,9 @@ public partial class App : Application
         ThemeSetting.Apply(ThemeSetting.Load());
 
         var subnet = LocalNetwork.FindPrimary(LocalNetwork.GetSubnets());
-        new MainWindow(new MainViewModel(NetworkScanner.CreateDefault, subnet, OpenHistory())).Show();
+        var viewModel = new MainViewModel(
+            NetworkScanner.CreateDefault, subnet, OpenHistory(), DeviceIdentifier.CreateDefault);
+        new MainWindow(viewModel).Show();
     }
 
     private static DeviceHistory? OpenHistory()

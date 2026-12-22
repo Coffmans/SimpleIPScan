@@ -1,6 +1,8 @@
 using System.Data.Common;
 using System.Net;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using SimpleIPScan.Core.Identification;
 
 namespace SimpleIPScan.Core.History;
 
@@ -8,7 +10,7 @@ namespace SimpleIPScan.Core.History;
 /// <remarks>Failures are reported as <see cref="DbException"/>.</remarks>
 public sealed class DeviceHistory
 {
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 2;
 
     private readonly string _connectionString;
     private readonly TimeProvider _time;
@@ -60,6 +62,14 @@ public sealed class DeviceHistory
                 """).ExecuteNonQuery();
         }
 
+        if (version < 2)
+        {
+            Command(connection, """
+                ALTER TABLE devices ADD COLUMN details TEXT;
+                PRAGMA user_version = 2;
+                """).ExecuteNonQuery();
+        }
+
         transaction.Commit();
     }
 
@@ -74,7 +84,11 @@ public sealed class DeviceHistory
     {
         using var connection = Open();
         using var command = Command(connection, """
-            SELECT c.time, c.kind, c.device_id, COALESCE(d.custom_name, d.host_name, d.address), c.address, c.details
+            SELECT c.time, c.kind, c.device_id, COALESCE(
+                d.custom_name,
+                d.host_name,
+                CASE WHEN json_valid(d.details) THEN json_extract(d.details, '$.Name') END,
+                d.address), c.address, c.details
             FROM changes c JOIN devices d ON d.id = c.device_id
             ORDER BY c.id DESC LIMIT $limit
             """, ("$limit", limit));
@@ -187,11 +201,12 @@ public sealed class DeviceHistory
             }
 
             id = (long)Command(connection, """
-                INSERT INTO devices (mac, address, host_name, manufacturer, first_seen, last_seen, is_online)
-                VALUES ($mac, $address, $host, $manufacturer, $now, $now, 1) RETURNING id
+                INSERT INTO devices (mac, address, host_name, manufacturer, details, first_seen, last_seen, is_online)
+                VALUES ($mac, $address, $host, $manufacturer, $details, $now, $now, 1) RETURNING id
                 """,
                 ("$mac", mac), ("$address", result.Address.ToString()), ("$host", result.HostName),
-                ("$manufacturer", result.Manufacturer), ("$now", now)).ExecuteScalar()!;
+                ("$manufacturer", result.Manufacturer), ("$details", ToJson(result.Details)),
+                ("$now", now)).ExecuteScalar()!;
             idByAddress[result.Address] = id;
             newIds.Add(id);
             if (mac is not null)
@@ -232,13 +247,15 @@ public sealed class DeviceHistory
                     address = $address,
                     host_name = COALESCE($host, host_name),
                     manufacturer = COALESCE($manufacturer, manufacturer),
+                    details = COALESCE($details, details),
                     last_seen = $now,
                     is_online = 1
                 WHERE id = $id
                 """,
                 ("$mac", result.MacAddress is { } mac ? MacVendors.Format(mac) : null),
                 ("$address", result.Address.ToString()), ("$host", result.HostName),
-                ("$manufacturer", result.Manufacturer), ("$now", now), ("$id", device.Id)).ExecuteNonQuery();
+                ("$manufacturer", result.Manufacturer),
+                ("$details", ToJson(result.Details?.FilledFrom(device.Details))), ("$now", now), ("$id", device.Id)).ExecuteNonQuery();
         }
 
         // After a cancelled scan, a missing device may just not have been reached yet.
@@ -268,7 +285,7 @@ public sealed class DeviceHistory
     private static List<KnownDevice> ReadDevices(SqliteConnection connection)
     {
         using var command = Command(connection, """
-            SELECT id, mac, address, host_name, manufacturer, custom_name, first_seen, last_seen, is_online
+            SELECT id, mac, address, host_name, manufacturer, custom_name, first_seen, last_seen, is_online, details
             FROM devices
             """);
         using var reader = command.ExecuteReader();
@@ -289,10 +306,26 @@ public sealed class DeviceHistory
                 FirstSeen = DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(6)),
                 LastSeen = DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(7)),
                 IsOnline = reader.GetBoolean(8),
+                Details = FromJson(Text(9)),
             });
         }
 
         return devices;
+    }
+
+    private static string? ToJson(DeviceDetails? details) =>
+        details is null ? null : JsonSerializer.Serialize(details);
+
+    private static DeviceDetails? FromJson(string? json)
+    {
+        try
+        {
+            return json is null ? null : JsonSerializer.Deserialize<DeviceDetails>(json);
+        }
+        catch (JsonException)
+        {
+            return null; // The next scan finds them again.
+        }
     }
 
     private SqliteConnection Open()

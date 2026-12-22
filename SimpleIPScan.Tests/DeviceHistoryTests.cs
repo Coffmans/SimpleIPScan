@@ -3,6 +3,7 @@ using System.Net.NetworkInformation;
 using Microsoft.Data.Sqlite;
 using SimpleIPScan.Core;
 using SimpleIPScan.Core.History;
+using SimpleIPScan.Core.Identification;
 
 namespace SimpleIPScan.Tests;
 
@@ -185,15 +186,76 @@ public sealed class DeviceHistoryTests : IDisposable
     }
 
     [Fact]
+    public void Remembers_details_and_fills_gaps_from_earlier_scans()
+    {
+        var printer = Online(1, MacA) with
+        {
+            Details = new DeviceDetails { Name = "Printer", Model = "LaserJet", OpenPorts = [80, 9100], Services = ["ipp"] },
+        };
+        Scan(printer);
+        Scan(Online(1, MacA));
+        Assert.Equal([80, 9100], History.GetDevices()[0].Details!.OpenPorts);
+
+        Scan(printer with { Details = new DeviceDetails { OpenPorts = [80], Type = "Printer" } });
+        var details = History.GetDevices()[0].Details!;
+        Assert.Equal(("Printer", "LaserJet", "Printer"), (details.Name, details.Model, details.Type));
+        Assert.Equal([80], details.OpenPorts);
+        Assert.Equal(["ipp"], details.Services);
+        Assert.Empty(Kinds());
+
+        Scan();
+        Scan(Online(2, MacB));
+        Assert.Contains(History.GetChanges(10), change => change.DeviceName == "Printer");
+    }
+
+    [Fact]
+    public void Upgrades_a_history_from_the_previous_version()
+    {
+        var path = _file.FilePath + ".old";
+        Execute(path, """
+            CREATE TABLE devices (
+                id INTEGER PRIMARY KEY, mac TEXT UNIQUE, address TEXT NOT NULL, host_name TEXT, manufacturer TEXT,
+                custom_name TEXT, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, is_online INTEGER NOT NULL);
+            CREATE TABLE changes (
+                id INTEGER PRIMARY KEY, time INTEGER NOT NULL, kind INTEGER NOT NULL,
+                device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+                address TEXT NOT NULL, details TEXT NOT NULL);
+            CREATE INDEX changes_device ON changes (device_id);
+            INSERT INTO devices VALUES (7, '00:00:00:00:00:0A', '10.0.0.1', NULL, NULL, 'Router', 1000, 2000, 1);
+            INSERT INTO changes VALUES (1, 1000, 1, 7, '10.0.0.1', '');
+            PRAGMA user_version = 1;
+            """);
+
+        new DeviceHistory(path); // Upgrading twice must be harmless.
+        var history = new DeviceHistory(path);
+        var device = Assert.Single(history.GetDevices());
+        Assert.Equal((7, "Router", null), (device.Id, device.CustomName, device.Details));
+        Assert.Equal("Router", Assert.Single(history.GetChanges(10)).DeviceName);
+    }
+
+    [Fact]
+    public void Ignores_damaged_details()
+    {
+        Scan(Online(1, MacA));
+        Scan(Online(1, MacA), Online(2, MacB));
+        Execute(_file.FilePath, "UPDATE devices SET details = 'nonsense'");
+        Assert.All(History.GetDevices(), device => Assert.Null(device.Details));
+        Assert.Single(History.GetChanges(10));
+    }
+
+    private static void Execute(string path, string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    [Fact]
     public void Refuses_files_it_does_not_understand()
     {
-        using (var connection = new SqliteConnection($"Data Source={_file.FilePath};Pooling=False"))
-        {
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "PRAGMA user_version = 99";
-            command.ExecuteNonQuery();
-        }
+        Execute(_file.FilePath, "PRAGMA user_version = 99");
 
         Assert.Contains("newer version", Assert.Throws<SqliteException>(() => new DeviceHistory(_file.FilePath)).Message);
 

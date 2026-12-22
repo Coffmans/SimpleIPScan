@@ -7,7 +7,8 @@ namespace SimpleIPScan.Tests;
 public class LocalNetworkTests
 {
     private static LocalSubnet Subnet(string address, int prefix, bool gateway = true) =>
-        new(IPAddress.Parse(address), prefix, PhysicalAddress.Parse("00-00-00-12-34-56"), gateway);
+        new(IPAddress.Parse(address), prefix, PhysicalAddress.Parse("00-00-00-12-34-56"),
+            gateway ? IPAddress.Parse("192.168.1.1") : null);
 
     [Theory]
     [InlineData("192.168.1.20", 24, "192.168.1.1", "192.168.1.254")]

@@ -30,7 +30,7 @@ public class MainViewModelTests
     [Fact]
     public void Starts_with_the_local_network()
     {
-        var subnet = new LocalSubnet(IPAddress.Parse("192.168.1.20"), 24, null, true);
+        var subnet = new LocalSubnet(IPAddress.Parse("192.168.1.20"), 24, null, IPAddress.Parse("192.168.1.1"));
         var model = new MainViewModel(() => throw new InvalidOperationException(), subnet);
         Assert.Equal(("192.168.1.1", "192.168.1.254"), (model.StartAddress, model.EndAddress));
     }
@@ -130,6 +130,6 @@ public class MainViewModelTests
         var writer = new StringWriter();
         CsvExport.Write(writer, [device]);
 
-        Assert.Equal("\"10.0.0.5\",\"Online\",\"'=cmd|\"\"x\"\",1\",\"4 ms\",\"\",\"\",\"\",\"\"", writer.ToString().Split("\r\n")[1]);
+        Assert.Equal("\"10.0.0.5\",\"Online\",\"'=cmd|\"\"x\"\",1\",\"4 ms\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"", writer.ToString().Split("\r\n")[1]);
     }
 }

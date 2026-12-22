@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Data.Common;
+using System.Net;
 using SimpleIPScan.Core.History;
+using SimpleIPScan.Core.Identification;
 
 namespace SimpleIPScan.Core.ViewModels;
 
@@ -13,11 +15,14 @@ public sealed class MainViewModel : ObservableObject
 
     private readonly Func<NetworkScanner> _createScanner;
     private readonly DeviceHistory? _history;
+    private readonly Func<IDeviceIdentifier>? _createIdentifier;
 
     // Filled by the scan's threads and emptied by ShowPendingResults.
     private readonly ConcurrentQueue<ScanResult> _pending = new();
     private readonly List<uint> _order = [];
     private readonly List<ScanResult> _results = [];
+    private readonly ConcurrentQueue<(IPAddress Address, DeviceDetails Details)> _pendingDetails = new();
+    private readonly Dictionary<IPAddress, DeviceDetails> _details = [];
 
     private DeviceMatcher _matcher = new([]);
 
@@ -27,16 +32,22 @@ public sealed class MainViewModel : ObservableObject
     private string _endAddress = "";
     private string _searchText = "";
     private bool _showUnused;
+    private bool _identifyDevices = true;
     private string? _error;
     private string _statusText = "Ready to scan";
     private int _progressMaximum = 1;
     private int _onlineCount;
     private int _scannedCount;
+    private int _progress;
     private DeviceViewModel? _selectedDevice;
 
     /// <param name="history">Where to remember devices, or null to forget them after each scan.</param>
-    public MainViewModel(Func<NetworkScanner> createScanner, LocalSubnet? subnet, DeviceHistory? history = null)
+    /// <param name="createIdentifier">How to take a closer look at devices, or null to never do so.</param>
+    public MainViewModel(
+        Func<NetworkScanner> createScanner, LocalSubnet? subnet,
+        DeviceHistory? history = null, Func<IDeviceIdentifier>? createIdentifier = null)
     {
+        _createIdentifier = createIdentifier;
         _createScanner = createScanner;
         _history = history;
 
@@ -98,6 +109,9 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>Whether a scan also takes a closer look at the devices it finds.</summary>
+    public bool IdentifyDevices { get => _identifyDevices; set => Set(ref _identifyDevices, value); }
+
     public DeviceViewModel? SelectedDevice
     {
         get => _selectedDevice;
@@ -107,6 +121,7 @@ public sealed class MainViewModel : ObservableObject
     public string? Error { get => _error; private set => Set(ref _error, value); }
     public string StatusText { get => _statusText; private set => Set(ref _statusText, value); }
     public int ProgressMaximum { get => _progressMaximum; private set => Set(ref _progressMaximum, value); }
+    public int Progress { get => _progress; private set => Set(ref _progress, value); }
     public int OnlineCount { get => _onlineCount; private set => Set(ref _onlineCount, value); }
     public int ScannedCount { get => _scannedCount; private set => Set(ref _scannedCount, value); }
 
@@ -150,9 +165,12 @@ public sealed class MainViewModel : ObservableObject
         _pending.Clear();
         _order.Clear();
         _results.Clear();
+        _pendingDetails.Clear();
+        _details.Clear();
         Devices.Clear();
         OnlineCount = 0;
         ScannedCount = 0;
+        Progress = 0;
         ProgressMaximum = range.Count;
         StatusText = $"Scanning {range.Count:N0} addresses...";
 
@@ -166,7 +184,9 @@ public sealed class MainViewModel : ObservableObject
                 _createScanner().ScanAsync(range, _pending.Enqueue, cancellation.Token));
 
             ShowPendingResults();
-            StatusText = Describe(summary, range);
+            var identified = summary.Cancelled || await IdentifyAsync(cancellation.Token);
+
+            StatusText = Describe(summary, range) + (identified ? "" : ". The closer look at devices was not finished");
             UseHistory(store => Record(store, range, summary));
         }
         catch (Exception e)
@@ -184,6 +204,14 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Moves finished results into <see cref="Devices"/>. Call this regularly during a scan.</summary>
     public void ShowPendingResults()
     {
+        while (_pendingDetails.TryDequeue(out var found))
+        {
+            _details[found.Address] = found.Details;
+            var row = Devices[_order.BinarySearch(IpRange.ToUInt32(found.Address))];
+            row.AddDetails(found.Details);
+            Progress = _details.Count;
+        }
+
         if (_pending.IsEmpty)
         {
             return;
@@ -214,6 +242,35 @@ public sealed class MainViewModel : ObservableObject
 
         OnlineCount = online;
         ScannedCount = _results.Count;
+        Progress = _results.Count;
+    }
+
+    /// <returns>False if it was cancelled or failed.</returns>
+    private async Task<bool> IdentifyAsync(CancellationToken cancellationToken)
+    {
+        var online = _results.Where(result => result.Status == HostStatus.Online).ToList();
+        if (_createIdentifier is null || !IdentifyDevices || online.Count == 0)
+        {
+            return true;
+        }
+
+        Progress = 0;
+        ProgressMaximum = online.Count;
+        StatusText = online.Count == 1 ? "Looking closer at 1 device..." : $"Looking closer at {online.Count:N0} devices...";
+        try
+        {
+            await Task.Run(() => _createIdentifier().IdentifyAsync(
+                online, (address, details) => _pendingDetails.Enqueue((address, details)), cancellationToken));
+        }
+        catch (Exception e)
+        {
+            // The scan itself worked, so its results are still worth keeping.
+            Error = $"Not all devices could be identified. {e.Message}";
+        }
+
+        ShowPendingResults();
+        FilterChanged?.Invoke(this, EventArgs.Empty); // The search may match what was found.
+        return _details.Count == online.Count;
     }
 
     /// <summary>Deletes a device from the history.</summary>
@@ -265,7 +322,10 @@ public sealed class MainViewModel : ObservableObject
 
     private void Record(DeviceHistory store, IpRange range, ScanSummary summary)
     {
-        if (store.RecordScan(range, _results, summary.Cancelled) is not { } scan)
+        var results = _results
+            .Select(result => result with { Details = _details.GetValueOrDefault(result.Address) })
+            .ToList();
+        if (store.RecordScan(range, results, summary.Cancelled) is not { } scan)
         {
             StatusText += ". Nothing answered, so the history was not changed";
             return;

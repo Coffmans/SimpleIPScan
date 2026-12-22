@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.NetworkInformation;
+using SimpleIPScan.Core.Identification;
 
 namespace SimpleIPScan.Core;
 
@@ -30,6 +31,9 @@ public sealed record ScanResult
 
     /// <summary>True if the DNS server failed to answer, as opposed to having no name.</summary>
     public bool NameLookupFailed { get; init; }
+
+    /// <summary>Null if the device was not looked at more closely.</summary>
+    public DeviceDetails? Details { get; init; }
 
     public HostStatus Status =>
         PingTime is not null || MacAddress is not null ? HostStatus.Online

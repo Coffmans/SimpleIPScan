@@ -1,5 +1,6 @@
 using System.Net;
 using SimpleIPScan.Core.History;
+using SimpleIPScan.Core.Identification;
 
 namespace SimpleIPScan.Core.ViewModels;
 
@@ -23,9 +24,14 @@ public enum DeviceState
     Unused,
 }
 
+public sealed record DetailField(string Label, string Value);
+
 /// <summary>One row of the device list: what a scan found, what is remembered, or both.</summary>
 public sealed class DeviceViewModel : ObservableObject
 {
+    private static readonly string[] PropertyNames =
+        typeof(DeviceViewModel).GetProperties().Select(property => property.Name).ToArray();
+
     private readonly Action<DeviceViewModel, string?>? _rename;
     private ScanResult? _result;
 
@@ -51,9 +57,29 @@ public sealed class DeviceViewModel : ObservableObject
 
     public void Update(KnownDevice? known, DeviceState state)
     {
+        var nameChanged = known?.CustomName != Known?.CustomName;
         Known = known;
         State = state;
-        OnPropertyChanged(string.Empty); // Everything
+        OnEverythingChanged(nameChanged);
+    }
+
+    private void OnEverythingChanged(bool nameChanged)
+    {
+        foreach (var property in PropertyNames)
+        {
+            // Reporting this one needlessly would undo what the user is typing in the name box.
+            if (nameChanged || property != nameof(CustomName))
+            {
+                OnPropertyChanged(property);
+            }
+        }
+    }
+
+    /// <summary>Adds what a closer look found out.</summary>
+    public void AddDetails(DeviceDetails details)
+    {
+        _result = _result! with { Details = details };
+        OnEverythingChanged(nameChanged: false);
     }
 
     public bool IsOnline => State is DeviceState.New or DeviceState.Online;
@@ -63,7 +89,7 @@ public sealed class DeviceViewModel : ObservableObject
         DeviceState.New => "New device",
         DeviceState.Online => "Online",
         DeviceState.Offline => "Offline",
-        DeviceState.NameOnly => "Offline, name in DNS",
+        DeviceState.NameOnly => "DNS name only",
         DeviceState.NotChecked => "Not checked yet",
         _ => "Not found",
     };
@@ -88,7 +114,15 @@ public sealed class DeviceViewModel : ObservableObject
 
     private string? HostName => _result?.HostName ?? Known?.HostName;
 
-    public string Name => Known?.CustomName ?? HostName ?? "";
+    private DeviceDetails? Details => _result?.Details?.FilledFrom(Known?.Details) ?? Known?.Details;
+
+    public string Name => Known?.CustomName ?? HostName ?? Details?.Name ?? "";
+    public string Type => Details?.Type ?? "";
+    public string Model => Details?.Model ?? "";
+    public IReadOnlyList<int> OpenPorts => Details?.OpenPorts ?? [];
+
+    /// <summary>Where to look for the device's web page.</summary>
+    public string WebAddress => Details?.WebAddress ?? $"http://{Address}/";
 
     /// <summary>The best short name for the device, used as a heading.</summary>
     public string Title => Name.Length > 0 ? Name : Address;
@@ -104,25 +138,54 @@ public sealed class DeviceViewModel : ObservableObject
         (_result?.MacAddress is { } mac ? MacVendors.Format(mac) : null) ?? Known?.MacAddress ?? "";
 
     public bool HasMacAddress => MacAddress.Length > 0;
-    public string Manufacturer => _result?.Manufacturer ?? Known?.Manufacturer ?? "";
+
+    public string Manufacturer
+    {
+        get
+        {
+            // A device with a made-up MAC address may still say who made it.
+            var registered = _result?.Manufacturer ?? Known?.Manufacturer;
+            return (registered is null or MacVendors.PrivateAddress ? Details?.Maker : null) ?? registered ?? "";
+        }
+    }
 
     public string FirstSeen => Known is null ? "" : $"{Known.FirstSeen.ToLocalTime():g}";
     public string LastSeen => Known is null ? "" : $"{Known.LastSeen.ToLocalTime():g}";
 
-    public string HostNameDetail => HostName
-        ?? (_result?.NameLookupFailed == true ? "Unknown: the DNS server did not answer" : "None in DNS");
+    /// <summary>Everything known about the device, for the details panel.</summary>
+    public IReadOnlyList<DetailField> Fields
+    {
+        get
+        {
+            var hostName = HostName
+                ?? (_result?.NameLookupFailed == true ? "Unknown: the DNS server did not answer" : null);
+            var ping = State == DeviceState.NotChecked ? null
+                : _result?.PingTime is null && IsOnline ? "No reply (found with ARP)"
+                : Ping.Length > 0 ? Ping : "No reply";
+            var mac = HasMacAddress ? MacAddress
+                : IsOnline ? "Unknown: only available on your own subnet"
+                : null;
 
-    public string PingDetail => State == DeviceState.NotChecked ? "Not checked yet"
-        : _result?.PingTime is null && IsOnline ? "No reply (found with ARP)"
-        : Ping.Length > 0 ? Ping : "No reply";
-
-    public string MacAddressDetail => HasMacAddress ? MacAddress
-        : IsOnline ? "Unknown: only available on your own subnet"
-        : "Unknown";
-
-    public string ManufacturerDetail => Manufacturer.Length > 0 ? Manufacturer : "Unknown";
+            var fields = new (string Label, string? Value)[]
+            {
+                ("IP address", Address),
+                ("Likely type", Type),
+                ("Host name", hostName),
+                ("Announced name", Details?.Name),
+                ("Model", Details?.Model),
+                ("Manufacturer", Manufacturer),
+                ("MAC address", mac),
+                ("Ping", ping),
+                ("Web page", Details?.WebTitle),
+                ("Open ports", string.Join("\n", OpenPorts.Select(KnownPorts.Describe))),
+                ("Services", string.Join(", ", Details?.Services ?? [])),
+            };
+            return fields.Where(item => !string.IsNullOrEmpty(item.Value))
+                .Select(item => new DetailField(item.Label, item.Value!)).ToList();
+        }
+    }
 
     public bool Contains(string text) =>
-        new[] { Address, Name, HostName, MacAddress, Manufacturer, StatusText }
+        new[] { Address, Name, HostName, Details?.Name, Type, Model, MacAddress, Manufacturer, Details?.WebTitle, StatusText }
             .Any(value => value?.Contains(text, StringComparison.CurrentCultureIgnoreCase) == true);
 }

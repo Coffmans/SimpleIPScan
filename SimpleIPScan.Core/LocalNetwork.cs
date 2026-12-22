@@ -5,8 +5,10 @@ using System.Net.Sockets;
 namespace SimpleIPScan.Core;
 
 /// <summary>One IPv4 address of this computer and the subnet it belongs to.</summary>
-public sealed record LocalSubnet(IPAddress Address, int PrefixLength, PhysicalAddress? MacAddress, bool HasGateway)
+public sealed record LocalSubnet(IPAddress Address, int PrefixLength, PhysicalAddress? MacAddress, IPAddress? Gateway)
 {
+    public bool HasGateway => Gateway is not null;
+
     private uint Mask => PrefixLength == 0 ? 0 : uint.MaxValue << (32 - PrefixLength);
     private uint First => IpRange.ToUInt32(Address) & Mask;
     private uint Last => First | ~Mask;
@@ -52,9 +54,8 @@ public static class LocalNetwork
             }
 
             var properties = adapter.GetIPProperties();
-            var hasGateway = properties.GatewayAddresses.Any(gateway =>
-                gateway.Address.AddressFamily == AddressFamily.InterNetwork &&
-                !gateway.Address.Equals(IPAddress.Any));
+            var gateway = properties.GatewayAddresses.Select(gateway => gateway.Address).FirstOrDefault(address =>
+                address.AddressFamily == AddressFamily.InterNetwork && !address.Equals(IPAddress.Any));
             var mac = adapter.GetPhysicalAddress();
 
             foreach (var unicast in properties.UnicastAddresses)
@@ -65,7 +66,7 @@ public static class LocalNetwork
                         unicast.Address,
                         unicast.PrefixLength,
                         mac.GetAddressBytes().Length == 6 ? mac : null,
-                        hasGateway));
+                        gateway));
                 }
             }
         }

@@ -7,11 +7,12 @@ public static class CsvExport
     public static void Write(TextWriter writer, IEnumerable<DeviceViewModel> devices)
     {
         WriteRow(writer, "IP Address", "Status", "Name", "Ping", "MAC Address", "Manufacturer",
-            "First Seen", "Last Seen");
+            "Type", "Model", "Open Ports", "First Seen", "Last Seen");
         foreach (var device in devices)
         {
             WriteRow(writer, device.Address, device.StatusText, device.Name, device.Ping,
-                device.MacAddress, device.Manufacturer, device.FirstSeen, device.LastSeen);
+                device.MacAddress, device.Manufacturer, device.Type, device.Model,
+                string.Join(' ', device.OpenPorts), device.FirstSeen, device.LastSeen);
         }
     }
 

@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using SimpleIPScan.App;
 using SimpleIPScan.Core;
+using SimpleIPScan.Core.Identification;
 using SimpleIPScan.Core.ViewModels;
 using SimpleIPScan.Tests;
 
@@ -58,8 +59,22 @@ public class MainWindowTests
                 _ => null,
             }),
         };
+        var identifier = new FakeIdentifier((address, _) => Task.FromResult(address switch
+        {
+            "192.168.1.1" => new DeviceDetails
+            {
+                Type = "Router", Model = "RT-9000", WebTitle = "RT-9000 login", OpenPorts = [53, 80, 443],
+            },
+            "192.168.1.20" => new DeviceDetails
+            {
+                Name = "Living-Room-iPad", Type = "iPhone or iPad", OpenPorts = [62078], Services = ["companion-link"],
+            },
+            "192.168.1.31" => new DeviceDetails { Type = "Printer", OpenPorts = [80, 9100], Services = ["ipp"] },
+            _ => new DeviceDetails(),
+        }));
         using var file = new TemporaryHistory();
-        var model = new MainViewModel(() => new NetworkScanner(network, network, network), subnet: null, file.History)
+        var model = new MainViewModel(() => new NetworkScanner(network, network, network), subnet: null, file.History,
+            () => identifier)
         {
             StartAddress = "192.168.1.1",
             EndAddress = "192.168.1.254",
@@ -110,7 +125,10 @@ public class MainWindowTests
         await Settle();
         Capture(window, "2-light");
 
+        Assert.Equal("Printer", model.Devices.Single(device => device.Address == "192.168.1.31").Type);
+
         ThemeSetting.Apply(Theme.Dark);
+        window.DeviceGrid.SelectedIndex = 1;
         await Settle();
         Capture(window, "3-dark");
 

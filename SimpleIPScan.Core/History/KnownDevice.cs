@@ -1,4 +1,5 @@
 using System.Net;
+using SimpleIPScan.Core.Identification;
 
 namespace SimpleIPScan.Core.History;
 
@@ -13,6 +14,8 @@ public sealed record KnownDevice
     public required IPAddress Address { get; init; }
     public string? HostName { get; init; }
     public string? Manufacturer { get; init; }
+
+    public DeviceDetails? Details { get; init; }
 
     /// <summary>The name the user gave the device.</summary>
     public string? CustomName { get; init; }

@@ -143,7 +143,7 @@ public partial class MainWindow : Window
     {
         if (_viewModel.SelectedDevice is { } device)
         {
-            Launch(new ProcessStartInfo($"http://{device.Address}/") { UseShellExecute = true });
+            Launch(new ProcessStartInfo(device.WebAddress) { UseShellExecute = true });
         }
     }
 

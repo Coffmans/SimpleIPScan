@@ -8,12 +8,21 @@ I could have easily found a free IP scanner but I wanted to create one that fits
 
 It checks every address in the desired range (start to end) and shows, for each one:
 
-- **Status**: *Online* if a device answered, *Offline* if it was found by an earlier scan but did not answer this one, or *Offline, name in DNS* if only DNS knows about the address
-- **Name**: the one you gave the device, or its host name from reverse DNS
+- **Status**: *Online* if a device answered, *Offline* if it was found by an earlier scan but did not answer this one, or *DNS name only* if nothing but DNS knows about the address
+- **Name**: the one you gave the device, its host name from reverse DNS, or the name it announces itself
 - **Ping** time (*No reply* means the device ignores pings but was found with ARP)
 - **MAC address** and **manufacturer**, for devices on the same subnet as your computer
 
-Many phones use a randomized MAC address, so their manufacturer cannot be shown.
+With **Identify devices** ticked, it then takes a closer look at each device that is online:
+
+- **Open ports**, out of about 25 common ones
+- **Web page** title
+- **Name, model and services** that the device announces with mDNS (Bonjour), UPnP or NetBIOS
+- **Likely type**, such as *Printer* or *Router*. This is a guess based on all of the above.
+
+Only scan networks that you own or are allowed to scan. Checking ports can set off security alerts, for example on a company network.
+
+Many phones use a randomized MAC address, so their manufacturer is often unknown.
 
 You can sort and search the list, export it as a CSV file, and open a device in your browser or with Remote Desktop. The window follows the Windows light or dark theme unless you choose one.
 

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using SimpleIPScan.Core;
+using SimpleIPScan.Core.Identification;
 
 namespace SimpleIPScan.Tests;
 
@@ -18,4 +19,23 @@ internal sealed class FakeNetwork : IPingProbe, IMacAddressProbe, IHostNameProbe
 
     Task<HostNameResult> IHostNameProbe.FindAsync(IPAddress address, CancellationToken token) =>
         Task.FromResult(Name(address.ToString()));
+}
+
+internal sealed class FakeIdentifier(Func<string, CancellationToken, Task<DeviceDetails>> identify) : IDeviceIdentifier
+{
+    public async Task IdentifyAsync(
+        IReadOnlyCollection<ScanResult> devices, Action<IPAddress, DeviceDetails> onDetails, CancellationToken token)
+    {
+        foreach (var device in devices)
+        {
+            try
+            {
+                onDetails(device.Address, await identify(device.Address.ToString(), token));
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
 }

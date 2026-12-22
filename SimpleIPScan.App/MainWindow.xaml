@@ -6,7 +6,7 @@
         xmlns:vm="clr-namespace:SimpleIPScan.Core.ViewModels;assembly=SimpleIPScan.Core"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance vm:MainViewModel}"
-        Title="Simple IP Scan"
+        Title="Simple IP Scan" Icon="App.ico"
         Width="1300" Height="800" MinWidth="1000" MinHeight="480"
         WindowStartupLocation="CenterScreen">
 
@@ -90,6 +90,10 @@
                       SelectionChanged="ThemePicker_SelectionChanged" />
             <Button DockPanel.Dock="Right" Margin="8,0" Content="Export..." VerticalAlignment="Center"
                     ToolTip="Save the devices in the list as a CSV file" Click="Export_Click" />
+
+            <Button x:Name="ScheduleButton" DockPanel.Dock="Right" VerticalAlignment="Center"
+                    ToolTip="Scan regularly, and be told about new devices"
+                    Content="{Binding ButtonText}" Click="Schedule_Click" />
 
             <StackPanel Orientation="Horizontal">
                 <TextBox x:Name="StartBox" Width="140" VerticalAlignment="Center"

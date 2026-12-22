@@ -55,8 +55,11 @@ public sealed class DeviceViewModel : ObservableObject
     public KnownDevice? Known { get; private set; }
     public DeviceState State { get; private set; }
 
-    public void Update(KnownDevice? known, DeviceState state)
+    public void Update(KnownDevice? known, DeviceState state) => Update(_result, known, state);
+
+    public void Update(ScanResult? result, KnownDevice? known, DeviceState state)
     {
+        _result = result;
         var nameChanged = known?.CustomName != Known?.CustomName;
         Known = known;
         State = state;

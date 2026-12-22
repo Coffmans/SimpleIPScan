@@ -50,9 +50,9 @@ public class MainViewModelTests
     public async Task Filters_unused_addresses_and_search_text()
     {
         var model = Create(SmallNetwork());
+        await model.ScanAsync();
         var refreshes = 0;
         model.FilterChanged += (_, _) => refreshes++;
-        await model.ScanAsync();
 
         Assert.Equal(["10.0.0.5", "10.0.0.9", "10.0.0.12"], Visible(model));
         model.SearchText = " xerox ";

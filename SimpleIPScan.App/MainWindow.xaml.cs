@@ -11,6 +11,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using SimpleIPScan.Core;
+using SimpleIPScan.Core.Scheduling;
 using SimpleIPScan.Core.ViewModels;
 
 namespace SimpleIPScan.App;
@@ -18,10 +19,11 @@ namespace SimpleIPScan.App;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private readonly ScanScheduler _scheduler;
     private readonly ICollectionView _visibleDevices;
     private readonly DispatcherTimer _resultsTimer;
 
-    public MainWindow(MainViewModel viewModel)
+    public MainWindow(MainViewModel viewModel, ScanScheduler scheduler)
     {
         InitializeComponent();
 
@@ -31,6 +33,11 @@ public partial class MainWindow : Window
 
         _viewModel = viewModel;
         DataContext = viewModel;
+        _scheduler = scheduler;
+        ScheduleButton.DataContext = scheduler;
+
+        _resultsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        _resultsTimer.Tick += (_, _) => viewModel.ShowPendingResults();
 
         _visibleDevices = new ListCollectionView(viewModel.Devices)
         {
@@ -43,6 +50,8 @@ public partial class MainWindow : Window
         {
             if (e.PropertyName == nameof(MainViewModel.IsScanning))
             {
+                // Scans can also be started by the schedule.
+                _resultsTimer.IsEnabled = viewModel.IsScanning;
                 UpdateEmptyMessage();
             }
         };
@@ -50,9 +59,6 @@ public partial class MainWindow : Window
 
         ThemePicker.ItemsSource = Enum.GetValues<Theme>();
         ThemePicker.SelectedItem = ThemeSetting.Load();
-
-        _resultsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-        _resultsTimer.Tick += (_, _) => viewModel.ShowPendingResults();
 
         var find = new RoutedCommand();
         InputBindings.Add(new KeyBinding(find, Key.F, ModifierKeys.Control));
@@ -94,7 +100,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            await ScanAsync();
+            await _viewModel.ScanAsync();
         }
     }
 
@@ -103,16 +109,12 @@ public partial class MainWindow : Window
         if (e.Key == Key.Enter)
         {
             e.Handled = true;
-            await ScanAsync();
+            await _viewModel.ScanAsync();
         }
     }
 
-    private async Task ScanAsync()
-    {
-        _resultsTimer.Start();
-        await _viewModel.ScanAsync();
-        _resultsTimer.Stop();
-    }
+    private void Schedule_Click(object sender, RoutedEventArgs e) =>
+        new ScheduleWindow(_scheduler, _viewModel.StartAddress, _viewModel.EndAddress) { Owner = this }.ShowDialog();
 
     private void ThemePicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

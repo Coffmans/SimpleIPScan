@@ -28,6 +28,7 @@ public sealed class MainViewModel : ObservableObject
 
     private CancellationTokenSource? _cancellation;
     private bool _isCancelling;
+    private bool _inBackground;
     private string _startAddress = "";
     private string _endAddress = "";
     private string _searchText = "";
@@ -160,20 +161,35 @@ public sealed class MainViewModel : ObservableObject
             return;
         }
 
-        Error = null;
         SelectedDevice = null;
-        _pending.Clear();
         _order.Clear();
+        Devices.Clear();
+        OnlineCount = 0;
+        await ScanAsync(range, inBackground: false);
+    }
+
+    /// <summary>
+    /// Scans without disturbing the user: the list stays as it is until the scan is done,
+    /// and then only shows the differences.
+    /// </summary>
+    /// <returns>What was recorded, or null if nothing was.</returns>
+    public Task<RecordedScan?> ScanInBackgroundAsync(IpRange range) =>
+        IsScanning ? Task.FromResult<RecordedScan?>(null) : ScanAsync(range, inBackground: true);
+
+    private async Task<RecordedScan?> ScanAsync(IpRange range, bool inBackground)
+    {
+        Error = null;
+        _inBackground = inBackground;
+        _pending.Clear();
         _results.Clear();
         _pendingDetails.Clear();
         _details.Clear();
-        Devices.Clear();
-        OnlineCount = 0;
         ScannedCount = 0;
         Progress = 0;
         ProgressMaximum = range.Count;
-        StatusText = $"Scanning {range.Count:N0} addresses...";
+        StatusText = inBackground ? "Scheduled scan is running..." : $"Scanning {range.Count:N0} addresses...";
 
+        RecordedScan? recorded = null;
         using var cancellation = new CancellationTokenSource();
         SetCancellation(cancellation);
         UseHistory(store => _matcher = new DeviceMatcher(store.GetDevices()));
@@ -186,8 +202,9 @@ public sealed class MainViewModel : ObservableObject
             ShowPendingResults();
             var identified = summary.Cancelled || await IdentifyAsync(cancellation.Token);
 
-            StatusText = Describe(summary, range) + (identified ? "" : ". The closer look at devices was not finished");
-            UseHistory(store => Record(store, range, summary));
+            StatusText = (inBackground ? $"Scheduled scan at {DateTime.Now:t}: " : "") +
+                Describe(summary, range) + (identified ? "" : ". The closer look at devices was not finished");
+            recorded = Finish(range, summary);
         }
         catch (Exception e)
         {
@@ -199,6 +216,8 @@ public sealed class MainViewModel : ObservableObject
         {
             SetCancellation(null);
         }
+
+        return recorded;
     }
 
     /// <summary>Moves finished results into <see cref="Devices"/>. Call this regularly during a scan.</summary>
@@ -207,8 +226,12 @@ public sealed class MainViewModel : ObservableObject
         while (_pendingDetails.TryDequeue(out var found))
         {
             _details[found.Address] = found.Details;
-            var row = Devices[_order.BinarySearch(IpRange.ToUInt32(found.Address))];
-            row.AddDetails(found.Details);
+            if (!_inBackground)
+            {
+                var row = Devices[_order.BinarySearch(IpRange.ToUInt32(found.Address))];
+                row.AddDetails(found.Details);
+            }
+
             Progress = _details.Count;
         }
 
@@ -220,16 +243,15 @@ public sealed class MainViewModel : ObservableObject
         var online = OnlineCount;
         while (_pending.TryDequeue(out var result))
         {
-            var state = result.Status switch
+            _results.Add(result);
+            if (_inBackground)
             {
-                HostStatus.Online => DeviceState.Online,
-                HostStatus.NameOnly => DeviceState.NameOnly,
-                _ => DeviceState.Unused,
-            };
-            var device = new DeviceViewModel(result.Address, result, _matcher.Find(result), state, Rename);
+                continue;
+            }
 
             // Results arrive out of order, so insert each one in its place.
-            _results.Add(result);
+            var device = new DeviceViewModel(
+                result.Address, result, _matcher.Find(result), StateWithoutHistory(result), Rename);
             var index = ~_order.BinarySearch(device.AddressSort);
             _order.Insert(index, device.AddressSort);
             Devices.Insert(index, device);
@@ -250,6 +272,8 @@ public sealed class MainViewModel : ObservableObject
     {
         var online = _results
             .Where(result => result.Status == HostStatus.Online)
+            // Scheduled scans repeat often, so they do not bother devices that are known already.
+            .Where(result => !_inBackground || _matcher.Find(result)?.Details is null)
             .OrderBy(result => IpRange.ToUInt32(result.Address))
             .ToList();
         if (_createIdentifier is null || !IdentifyDevices || online.Count == 0)
@@ -259,7 +283,11 @@ public sealed class MainViewModel : ObservableObject
 
         Progress = 0;
         ProgressMaximum = online.Count;
-        StatusText = online.Count == 1 ? "Looking closer at 1 device..." : $"Looking closer at {online.Count:N0} devices...";
+        if (!_inBackground)
+        {
+            StatusText = online.Count == 1 ? "Looking closer at 1 device..." : $"Looking closer at {online.Count:N0} devices...";
+        }
+
         try
         {
             await Task.Run(() => _createIdentifier().IdentifyAsync(
@@ -323,52 +351,128 @@ public sealed class MainViewModel : ObservableObject
     private List<DeviceViewModel> RowsFor(long deviceId) =>
         Devices.Where(row => row.Known?.Id == deviceId).ToList();
 
-    private void Record(DeviceHistory store, IpRange range, ScanSummary summary)
+    /// <summary>Saves the scan, and updates the list with what that shows about each device.</summary>
+    private RecordedScan? Finish(IpRange range, ScanSummary summary)
     {
         var results = _results
             .Select(result => result with { Details = _details.GetValueOrDefault(result.Address) })
+            .OrderBy(result => IpRange.ToUInt32(result.Address))
             .ToList();
-        if (store.RecordScan(range, results, summary.Cancelled) is not { } scan)
+
+        RecordedScan? scan = null;
+        var saved = UseHistory(store =>
         {
+            scan = store.RecordScan(range, results, summary.Cancelled);
+            LoadChanges(store);
+        });
+
+        if (scan is null && saved)
+        {
+            // Probably a lost connection, so what the list says is still the best guess.
             StatusText += ". Nothing answered, so the history was not changed";
-            return;
+            return null;
         }
 
-        var offline = scan.Offline
-            .OrderByDescending(device => device.LastSeen)
-            .ToLookup(device => IpRange.ToUInt32(device.Address));
-
-        // Backwards, so that adding rows does not move the ones still to do.
-        for (var index = Devices.Count - 1; index >= 0; index--)
+        ShowRows(results, scan);
+        if (scan is not null)
         {
-            var row = Devices[index];
-            var missing = offline[row.AddressSort].ToList();
+            StatusText += scan.IsFirstScan ? ". Later scans will show what changed" : Describe(scan.ChangeCounts);
+        }
 
-            if (row.IsOnline)
+        return scan;
+    }
+
+    private void ShowRows(IReadOnlyCollection<ScanResult> results, RecordedScan? scan)
+    {
+        var offline = (scan?.Offline ?? [])
+            .OrderByDescending(device => device.LastSeen)
+            .ToLookup(device => device.Address);
+        var oldRows = Devices.ToLookup(row => row.IpAddress);
+        var scanned = results.Select(result => result.Address).ToHashSet();
+        var rows = Devices.Where(row => !scanned.Contains(row.IpAddress)).ToList();
+
+        foreach (var result in results)
+        {
+            var reusable = oldRows[result.Address].ToList();
+
+            void Show(ScanResult? found, KnownDevice? known, DeviceState state)
             {
-                var known = scan.Online[row.IpAddress];
-                row.Update(known, scan.NewDeviceIds.Contains(known.Id) ? DeviceState.New : DeviceState.Online);
+                // Keep using the row of the same device, so that it stays selected.
+                var row = reusable.Find(old => old.Known?.Id == known?.Id) ?? reusable.Find(old => old.Known is null);
+                if (row is null)
+                {
+                    row = new DeviceViewModel(result.Address, found, known, state, Rename);
+                }
+                else
+                {
+                    reusable.Remove(row);
+                    row.Update(found, known, state);
+                }
+
+                rows.Add(row);
             }
-            else if (missing.Count > 0)
+
+            var missing = offline[result.Address].ToList();
+            if (result.Status == HostStatus.Online)
             {
-                row.Update(missing[0], DeviceState.Offline);
-                missing.RemoveAt(0);
+                var known = scan is null ? _matcher.Find(result) : scan.Online[result.Address];
+                var isNew = known is not null && scan?.NewDeviceIds.Contains(known.Id) == true;
+                Show(result, known, isNew ? DeviceState.New : DeviceState.Online);
+            }
+            else if (missing.Count == 0)
+            {
+                Show(result, null, StateWithoutHistory(result));
             }
 
             // Several devices may have used the same address at different times.
             foreach (var device in missing)
             {
-                Devices.Insert(index + 1, new DeviceViewModel(device.Address, null, device, DeviceState.Offline, Rename));
+                Show(result.Status == HostStatus.Online ? null : result, device, DeviceState.Offline);
             }
         }
 
-        // Rows that were unused may now show a remembered device.
+        ReplaceRows(rows.OrderBy(row => row.AddressSort).ToList());
+        OnlineCount = Devices.Count(row => row.IsOnline);
         FilterChanged?.Invoke(this, EventArgs.Empty);
-        LoadChanges(store);
-        StatusText += scan.IsFirstScan
-            ? ". Later scans will show what changed"
-            : Describe(scan.ChangeCounts);
     }
+
+    /// <summary>Makes the list equal to these rows, without touching the ones that stay.</summary>
+    private void ReplaceRows(List<DeviceViewModel> rows)
+    {
+        var keep = rows.ToHashSet();
+        for (var index = Devices.Count - 1; index >= 0; index--)
+        {
+            if (!keep.Contains(Devices[index]))
+            {
+                Devices.RemoveAt(index);
+            }
+        }
+
+        var present = Devices.ToHashSet();
+        for (var index = 0; index < rows.Count; index++)
+        {
+            if (index < Devices.Count && ReferenceEquals(Devices[index], rows[index]))
+            {
+                continue;
+            }
+
+            if (present.Contains(rows[index]))
+            {
+                Devices.Move(Devices.IndexOf(rows[index]), index);
+            }
+            else
+            {
+                Devices.Insert(index, rows[index]);
+            }
+        }
+    }
+
+    private static DeviceState StateWithoutHistory(ScanResult result) => result.Status switch
+    {
+        HostStatus.Online => DeviceState.Online,
+        HostStatus.NameOnly => DeviceState.NameOnly,
+        _ => DeviceState.Unused,
+    };
 
     private void LoadChanges(DeviceHistory store)
     {
@@ -382,20 +486,23 @@ public sealed class MainViewModel : ObservableObject
     }
 
     /// <summary>Problems with the history file are shown, but never stop a scan.</summary>
-    private void UseHistory(Action<DeviceHistory> action)
+    /// <returns>False if there is no history, or using it failed.</returns>
+    private bool UseHistory(Action<DeviceHistory> action)
     {
         if (_history is null)
         {
-            return;
+            return false;
         }
 
         try
         {
             action(_history);
+            return true;
         }
         catch (DbException e)
         {
             Error = $"The device history could not be used. {e.Message}";
+            return false;
         }
     }
 

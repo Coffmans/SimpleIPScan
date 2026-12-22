@@ -34,6 +34,15 @@ A device is recognized by its MAC address, so its name and history stay with it 
 
 The history is in `%LOCALAPPDATA%\SimpleIPScan\history.db`. It never leaves your computer.
 
+## Scheduled scans
+
+Press **Schedule...** to repeat the scan, from every 15 minutes to once a day. You get a Windows notification when a device is found that was never seen before.
+
+- While scans are scheduled, closing the window keeps the app running beside the clock. Right-click its icon to exit.
+- Scheduled scans only run on the network they were set up on, which is recognized by its router. On other networks they wait.
+- **Start with Windows** starts the app beside the clock when you sign in. Turn it off before you delete or move the app.
+- Scheduled scans only take a closer look at devices that were not identified before.
+
 ## Building
 
 You need Windows and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).

@@ -11,6 +11,7 @@ using System.Windows.Threading;
 using SimpleIPScan.App;
 using SimpleIPScan.Core;
 using SimpleIPScan.Core.Identification;
+using SimpleIPScan.Core.Scheduling;
 using SimpleIPScan.Core.ViewModels;
 using SimpleIPScan.Tests;
 
@@ -80,7 +81,11 @@ public class MainWindowTests
             EndAddress = "192.168.1.254",
         };
 
-        var window = new MainWindow(model) { Topmost = true };
+        var scheduler = new ScanScheduler(
+            model, new SettingsFile(file.FilePath + ".json"),
+            () => Task.FromResult<NetworkIdentity?>(new NetworkIdentity("192.168.1.1", "AA")), file);
+        var window = app.Start(model, scheduler);
+        window.Topmost = true;
         window.Show();
         await Settle();
         Assert.Equal(Visibility.Visible, window.EmptyMessage.Visibility);
@@ -147,6 +152,36 @@ public class MainWindowTests
         model.ShowUnused = true;
         Assert.Equal(254, window.DeviceGrid.Items.Count);
 
+        model.ShowUnused = false;
+        window.DeviceGrid.SelectedIndex = 0;
+        var selected = model.SelectedDevice;
+
+        // With a schedule, closing the window only hides it, and scans leave the list alone.
+        Assert.False(app.IsTrayIconVisible);
+        var dialog = new ScheduleWindow(scheduler, model.StartAddress, model.EndAddress) { Topmost = true };
+        dialog.IntervalPicker.SelectedIndex = 3;
+        dialog.Show();
+        await Settle();
+        Capture(dialog, "6-schedule");
+        dialog.Close();
+
+        Assert.Null(await scheduler.EnableAsync(60));
+        Assert.True(app.IsTrayIconVisible);
+        await Settle();
+        Capture(window, "7-scheduled");
+        window.Close();
+        Assert.False(window.IsVisible);
+        await scheduler.CheckAsync();
+        Assert.StartsWith("Scheduled scan at", model.StatusText);
+        app.ShowWindow();
+        await Settle();
+        Assert.True(window.IsVisible);
+        Assert.Same(selected, model.SelectedDevice);
+        Assert.Same(selected, window.DeviceGrid.SelectedItem);
+        scheduler.Disable();
+        Assert.False(app.IsTrayIconVisible);
+        model.ShowUnused = true;
+
         model.EndAddress = "oops";
         await model.ScanAsync();
         window.Width = window.MinWidth;
@@ -154,10 +189,26 @@ public class MainWindowTests
         await Settle();
         Capture(window, "4-error-small");
 
-        window.Close();
         PresentationTraceSources.DataBindingSource.Flush();
         Assert.Equal("", bindingErrors.ToString());
+        window.Close(); // Without a schedule, this also ends the app.
     });
+
+    [Fact]
+    public void A_second_copy_asks_the_first_to_show_itself()
+    {
+        var name = "SimpleIPScan-test-" + Guid.NewGuid();
+        using var shown = new ManualResetEventSlim();
+        using var first = new SingleInstance(name, shown.Set);
+        using (var second = new SingleInstance(name, () => { }))
+        {
+            Assert.True(first.IsFirst);
+            Assert.False(second.IsFirst);
+            second.ShowFirst();
+        }
+
+        Assert.True(shown.Wait(TimeSpan.FromSeconds(10)));
+    }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
     {

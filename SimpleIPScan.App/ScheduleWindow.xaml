@@ -1,0 +1,31 @@
+<Window x:Class="SimpleIPScan.App.ScheduleWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Scheduled scans" Icon="App.ico"
+        Width="440" SizeToContent="Height" ResizeMode="NoResize"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="20">
+        <DockPanel>
+            <TextBlock Text="Scan" Margin="0,0,12,0" VerticalAlignment="Center" />
+            <ComboBox x:Name="IntervalPicker" DisplayMemberPath="Text"
+                      AutomationProperties.Name="How often to scan"
+                      SelectionChanged="IntervalPicker_SelectionChanged" />
+        </DockPanel>
+
+        <StackPanel x:Name="Explanation">
+            <TextBlock x:Name="RangeText" Margin="0,16,0,0" TextWrapping="Wrap" />
+            <TextBlock Margin="0,12,0,0" TextWrapping="Wrap"
+                       Text="You get a notification when a device is found that was never seen before. Closing the window keeps the app running beside the clock." />
+        </StackPanel>
+
+        <CheckBox x:Name="StartBox" Margin="0,16,0,0" Content="Start with Windows" />
+
+        <TextBlock x:Name="ErrorText" Margin="0,12,0,0" TextWrapping="Wrap" Foreground="#E5484D" Visibility="Collapsed" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button x:Name="SaveButton" Content="Save" Width="90" IsDefault="True"
+                    Style="{DynamicResource AccentButtonStyle}" Click="Save_Click" />
+            <Button Content="Cancel" Width="90" Margin="8,0,0,0" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

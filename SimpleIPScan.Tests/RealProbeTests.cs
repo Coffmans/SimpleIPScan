@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using SimpleIPScan.Core;
 
@@ -13,6 +14,40 @@ public class RealProbeTests
     [Fact]
     public async Task Ping_reaches_this_computer() =>
         Assert.NotNull(await new PingProbe().PingAsync(IPAddress.Loopback, default));
+
+    [Fact]
+    public async Task Cancelling_real_pings_ends_the_scan_normally()
+    {
+        // 192.0.2.x is reserved for examples, so nothing ever answers there.
+        Assert.True(IpRange.TryCreate("192.0.2.1", "192.0.2.254", out var range, out _));
+        var others = new FakeNetwork();
+        using var source = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+
+        // An exception that leaves the scan's own code makes Visual Studio stop, even if it is caught later.
+        var leaked = false;
+        void Watch(object? sender, FirstChanceExceptionEventArgs e) =>
+            leaked |= e.Exception is OperationCanceledException && LeftScanStep(e.Exception);
+        AppDomain.CurrentDomain.FirstChanceException += Watch;
+        try
+        {
+            var summary = await new NetworkScanner(new PingProbe(), others, others)
+                .ScanAsync(range, _ => { }, source.Token);
+            Assert.True(summary.Cancelled);
+            Assert.InRange(summary.Scanned, 0, 253);
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= Watch;
+        }
+
+        Assert.False(leaked);
+    }
+
+    // The framework's loop throws the exception again if it escapes from the function given to it,
+    // which is the one inside ScanAsync that calls ScanAddressAsync.
+    private static bool LeftScanStep(Exception exception) =>
+        exception.StackTrace is { } trace &&
+        trace.IndexOf("<ScanAsync>", StringComparison.Ordinal) > trace.IndexOf("ScanAddressAsync", StringComparison.Ordinal);
 
     [Fact]
     public async Task Dns_works_with_a_server_that_only_supports_udp()

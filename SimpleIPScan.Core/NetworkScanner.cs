@@ -39,7 +39,17 @@ public sealed class NetworkScanner(
         {
             await Parallel.ForEachAsync(range.Addresses(), options, async (address, token) =>
             {
-                var result = await ScanAddressAsync(address, token).ConfigureAwait(false);
+                ScanResult result;
+                try
+                {
+                    result = await ScanAddressAsync(address, token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    // Caught here, not only below, because Visual Studio stops on
+                    // exceptions that pass from this code into the framework.
+                    return;
+                }
 
                 Interlocked.Increment(ref scanned);
                 if (result.Status == HostStatus.Online)

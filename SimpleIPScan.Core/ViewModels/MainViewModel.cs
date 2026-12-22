@@ -248,7 +248,10 @@ public sealed class MainViewModel : ObservableObject
     /// <returns>False if it was cancelled or failed.</returns>
     private async Task<bool> IdentifyAsync(CancellationToken cancellationToken)
     {
-        var online = _results.Where(result => result.Status == HostStatus.Online).ToList();
+        var online = _results
+            .Where(result => result.Status == HostStatus.Online)
+            .OrderBy(result => IpRange.ToUInt32(result.Address))
+            .ToList();
         if (_createIdentifier is null || !IdentifyDevices || online.Count == 0)
         {
             return true;

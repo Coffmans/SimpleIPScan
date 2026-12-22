@@ -28,17 +28,21 @@
         /// </summary>
         private void InitializeComponent()
         {
+            components = new System.ComponentModel.Container();
             maskedEndIP = new MaskedTextBox();
             lvIPAddresses = new ListView();
             columnHeader1 = new ColumnHeader();
             columnHeader2 = new ColumnHeader();
             columnHeader4 = new ColumnHeader();
+            columnStatus = new ColumnHeader();
+            columnMac = new ColumnHeader();
+            columnManufacturer = new ColumnHeader();
             btnScan = new Button();
             maskedStartIP = new MaskedTextBox();
-            _backgroundWorker = new System.ComponentModel.BackgroundWorker();
+            resultsTimer = new System.Windows.Forms.Timer(components);
             label1 = new Label();
             label2 = new Label();
-            chkPingBackup = new CheckBox();
+            chkHideUnused = new CheckBox();
             progressBar1 = new ProgressBar();
             lblStatus = new Label();
             SuspendLayout();
@@ -53,12 +57,12 @@
             // lvIPAddresses
             // 
             lvIPAddresses.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-            lvIPAddresses.Columns.AddRange(new ColumnHeader[] { columnHeader1, columnHeader2, columnHeader4 });
+            lvIPAddresses.Columns.AddRange(new ColumnHeader[] { columnHeader1, columnStatus, columnHeader2, columnHeader4, columnMac, columnManufacturer });
             lvIPAddresses.FullRowSelect = true;
             lvIPAddresses.GridLines = true;
             lvIPAddresses.Location = new Point(12, 63);
             lvIPAddresses.Name = "lvIPAddresses";
-            lvIPAddresses.Size = new Size(574, 600);
+            lvIPAddresses.Size = new Size(960, 600);
             lvIPAddresses.TabIndex = 3;
             lvIPAddresses.UseCompatibleStateImageBehavior = false;
             lvIPAddresses.View = View.Details;
@@ -66,16 +70,32 @@
             // columnHeader1
             // 
             columnHeader1.Text = "IP Address";
-            columnHeader1.Width = 150;
+            columnHeader1.Width = 130;
             // 
             // columnHeader2
             // 
             columnHeader2.Text = "Host Name";
-            columnHeader2.Width = 350;
+            columnHeader2.Width = 230;
             // 
             // columnHeader4
             // 
             columnHeader4.Text = "Ping";
+            columnHeader4.Width = 70;
+            // 
+            // columnStatus
+            // 
+            columnStatus.Text = "Status";
+            columnStatus.Width = 140;
+            // 
+            // columnMac
+            // 
+            columnMac.Text = "MAC Address";
+            columnMac.Width = 130;
+            // 
+            // columnManufacturer
+            // 
+            columnManufacturer.Text = "Manufacturer";
+            columnManufacturer.Width = 230;
             // 
             // btnScan
             // 
@@ -112,29 +132,37 @@
             label2.TabIndex = 5;
             label2.Text = "To";
             // 
-            // chkPingBackup
+            // chkHideUnused
             // 
-            chkPingBackup.AutoSize = true;
-            chkPingBackup.Location = new Point(404, 27);
-            chkPingBackup.Name = "chkPingBackup";
-            chkPingBackup.Size = new Size(152, 19);
-            chkPingBackup.TabIndex = 6;
-            chkPingBackup.Text = "Perform Ping as Backup";
-            chkPingBackup.UseVisualStyleBackColor = true;
+            chkHideUnused.AutoSize = true;
+            chkHideUnused.Location = new Point(404, 27);
+            chkHideUnused.Name = "chkHideUnused";
+            chkHideUnused.Size = new Size(152, 19);
+            chkHideUnused.TabIndex = 6;
+            chkHideUnused.Text = "Hide unused addresses";
+            chkHideUnused.UseVisualStyleBackColor = true;
+            chkHideUnused.CheckedChanged += chkHideUnused_CheckedChanged;
+            // 
+            // resultsTimer
+            // 
+            resultsTimer.Interval = 100;
+            resultsTimer.Tick += resultsTimer_Tick;
             // 
             // progressBar1
             // 
+            progressBar1.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
             progressBar1.Location = new Point(12, 716);
             progressBar1.Name = "progressBar1";
-            progressBar1.Size = new Size(574, 23);
+            progressBar1.Size = new Size(960, 23);
             progressBar1.Style = ProgressBarStyle.Continuous;
             progressBar1.TabIndex = 7;
             // 
             // lblStatus
             // 
+            lblStatus.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
             lblStatus.Location = new Point(12, 675);
             lblStatus.Name = "lblStatus";
-            lblStatus.Size = new Size(574, 23);
+            lblStatus.Size = new Size(960, 23);
             lblStatus.TabIndex = 8;
             lblStatus.Text = "Let's Start A Scan Of IP Addresses";
             lblStatus.TextAlign = ContentAlignment.MiddleCenter;
@@ -143,10 +171,10 @@
             // 
             AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(598, 751);
+            ClientSize = new Size(984, 751);
             Controls.Add(lblStatus);
             Controls.Add(progressBar1);
-            Controls.Add(chkPingBackup);
+            Controls.Add(chkHideUnused);
             Controls.Add(label2);
             Controls.Add(label1);
             Controls.Add(maskedStartIP);
@@ -168,11 +196,14 @@
         private ColumnHeader columnHeader2;
         private Button btnScan;
         private MaskedTextBox maskedStartIP;
-        private System.ComponentModel.BackgroundWorker _backgroundWorker;
+        private System.Windows.Forms.Timer resultsTimer;
         private Label label1;
         private Label label2;
         private ColumnHeader columnHeader4;
-        private CheckBox chkPingBackup;
+        private ColumnHeader columnStatus;
+        private ColumnHeader columnMac;
+        private ColumnHeader columnManufacturer;
+        private CheckBox chkHideUnused;
         private ProgressBar progressBar1;
         private Label lblStatus;
     }

@@ -57,7 +57,7 @@
             lblUnreachable.Name = "lblUnreachable";
             lblUnreachable.Size = new Size(105, 16);
             lblUnreachable.TabIndex = 6;
-            lblUnreachable.Text = "Unresearchable:";
+            lblUnreachable.Text = "Not online:";
             lblUnreachable.TextAlign = ContentAlignment.MiddleLeft;
             // 
             // lblReachable
@@ -66,7 +66,7 @@
             lblReachable.Name = "lblReachable";
             lblReachable.Size = new Size(105, 16);
             lblReachable.TabIndex = 4;
-            lblReachable.Text = "Reachable:";
+            lblReachable.Text = "Online:";
             lblReachable.TextAlign = ContentAlignment.MiddleLeft;
             // 
             // lblTotalAddresse

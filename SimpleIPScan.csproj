@@ -2,14 +2,22 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net9.0-windows7.0</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Lets the app be compiled (not run) on Linux and macOS. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- The other projects live in subfolders of this one. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);SimpleIPScan.Core\**;SimpleIPScan.Tests\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="DnsClient" Version="1.7.0" />
+    <ProjectReference Include="SimpleIPScan.Core\SimpleIPScan.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

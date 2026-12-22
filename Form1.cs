@@ -1,259 +1,159 @@
-using System.Diagnostics;
+using System.Collections.Concurrent;
 using System.Net;
-using System.Net.NetworkInformation;
-using System.Text;
-using DnsClient;
+using SimpleIPScan.Core;
 using SimpleIPScan.Properties;
 
 namespace SimpleIPScan
 {
     public partial class Form1 : Form
     {
+        private readonly ImageList _imageList = new ImageList();
+
+        // Filled by the scan's threads and emptied by the timer on the UI thread.
+        private readonly ConcurrentQueue<ScanResult> _pendingResults = new();
+
+        // Every result so far, and the ones on display, both in address order.
+        private readonly SortedList<uint, ScanResult> _results = new();
+        private readonly List<uint> _displayedKeys = new();
+
+        private CancellationTokenSource? _scanCancellation;
+
         public Form1()
         {
             InitializeComponent();
         }
 
-        private IPAddress _startIpAddress = IPAddress.Parse("127.0.0.1");
-        private IPAddress _endIpAddress = IPAddress.Parse("127.0.0.1");
-        private Stopwatch _overallWatch = new Stopwatch();
-        private int _reachableAddresses;
-        private int _unreachableAddresses;
-        private int _totalAddresses;
-
-        ImageList _imageList = new ImageList();
-
-        private bool _bPingBackup;
-
-        private delegate void InvokeToListViewDelegate(ListViewItem lvItem);
-        private delegate void InvokeToListViewBatchDelegate(ListViewItem lvItem);
-
-        private async Task ScanIpRangeViaPing(IPAddress startIp, IPAddress endIp)
+        private void Form1_Load(object sender, EventArgs e)
         {
-            var startIpString = startIp.ToString().Split('.');
-            var startIpAddress = Array.ConvertAll(startIpString, int.Parse); //Change string array to int array
-            var endIpString = endIp.ToString().Split('.');
-            var endIpAddress = Array.ConvertAll(endIpString, int.Parse);
+            _imageList.Images.Add("error", Resources.error);
+            _imageList.Images.Add("success", Resources.success);
+            _imageList.Images.Add("maybe", Resources.maybe);
+            lvIPAddresses.SmallImageList = _imageList;
 
-            _overallWatch = new Stopwatch();
-            _overallWatch.Start();
-
-            _reachableAddresses = 0;
-            _unreachableAddresses = 0;
-            _totalAddresses = 0;
-
-            int totalIps = 0;
-            for (int i = startIpAddress[2]; i <= endIpAddress[2]; i++)
+            if (LocalNetwork.FindPrimary(LocalNetwork.GetSubnets()) is { } subnet)
             {
-                int startJ = (i == startIpAddress[2]) ? startIpAddress[3] : 0;
-                int endJ = (i == endIpAddress[2]) ? endIpAddress[3] : 255;
-                totalIps += (endJ - startJ + 1);
+                var (start, end) = subnet.SuggestedRange();
+                maskedStartIP.Text = start.ToString();
+                maskedEndIP.Text = end.ToString();
             }
-            InvokeProgressBarUpdate(0, totalIps);
-
-            var lookUpOption = new LookupClientOptions
-            {
-                UseTcpFallback = true,
-                UseTcpOnly = true,
-            };
-            Ping pingSender = new Ping();
-            var batchItems = new List<ListViewItem>();
-            int batchSize = totalIps < 200 ? 10 : 25;
-
-            for (var i = startIpAddress[2]; i <= endIpAddress[2]; i++)
-            {
-                var dnsLookup = new LookupClient(lookUpOption);
-
-                int startJ = (i == startIpAddress[2]) ? startIpAddress[3] : 0;
-                int endJ = (i == endIpAddress[2]) ? endIpAddress[3] : 255;
-                for (var j = startJ; j <= endJ; j++)
-                {
-                    _totalAddresses++;
-
-                    var ipAddress = $"{startIpAddress[0]}.{startIpAddress[1]}.{i}.{j}";
-                    InvokeStatuslabelUpdate(ipAddress);
-
-                    var lvItem = new ListViewItem
-                    {
-                        Text = ipAddress
-                    };
-
-                    try
-                    {
-                        try
-                        {
-                            string? hostName = null;
-                            var pingWatch = new Stopwatch();
-
-                            pingWatch.Start();
-                            var pingResult = await dnsLookup.QueryReverseAsync(IPAddress.Parse(ipAddress)).ConfigureAwait(false);
-                            pingWatch.Stop();
-                            if (pingResult != null)
-                            {
-                                if (pingResult.Answers != null && pingResult.Answers.Any())
-                                {
-                                    hostName = pingResult.Answers.PtrRecords().First().PtrDomainName;
-                                }
-                                else if (_bPingBackup)
-                                {
-                                    // Create a buffer of 32 bytes of data to be transmitted.
-                                    string data = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-                                    Encoding.ASCII.GetBytes(data);
-                                    pingWatch.Start();
-                                    PingReply reply = await pingSender.SendPingAsync(IPAddress.Parse(ipAddress), 50);
-                                    pingWatch.Stop();
-                                    if (reply.Status == IPStatus.Success)
-                                    {
-                                        hostName = "Unable to retrieve hostname";
-                                    }
-                                }
-                            }
-
-                            if (hostName != null)
-                            {
-                                lvItem.SubItems.Add(hostName);
-                                if (hostName.Equals("Unable to retrieve hostname"))
-                                {
-                                    lvItem.ImageIndex = 2;
-                                }
-                                else
-                                {
-                                    lvItem.ImageIndex = 1;
-                                }
-
-                                lvItem.SubItems.Add(pingWatch.ElapsedMilliseconds.ToString() + " ms");
-                                _reachableAddresses++;
-                            }
-                            else
-                            {
-                                lvItem.ImageIndex = 0;
-                                lvItem.SubItems.Add("N/A");
-                                lvItem.SubItems.Add("N/A");
-                                _unreachableAddresses++;
-                            }
-                        }
-                        catch (Exception)
-                        {
-                            lvItem.ImageIndex = 0;
-                            lvItem.SubItems.Add("");
-                            lvItem.SubItems.Add("N/A");
-
-
-                            _unreachableAddresses++;
-                        }
-
-                        batchItems.Add(lvItem);
-
-                        InvokeProgressBarUpdate(_totalAddresses, totalIps);
-
-                        // Update ListView when batch size is reached
-                        if (batchItems.Count >= batchSize)
-                        {
-                            InvokeToListViewBatch(batchItems);
-                            batchItems.Clear();
-                        }
-
-                        //InvokeToListView(lvItem);
-                    }
-                    catch (Exception e)
-                    {
-                        Console.WriteLine(e);
-                        throw;
-                    }
-                }
-
-            }
-
-            // Add any remaining items
-            if (batchItems.Any())
-            {
-                InvokeToListViewBatch(batchItems);
-            }
-
-            InvokeStatuslabelUpdate("Scan Complete!");
-            InvokeProgressBarUpdate(totalIps, totalIps);
-            _overallWatch.Stop();
-        }
-
-        private void InvokeProgressBarUpdate(int value, int maximum)
-        {
-            if (progressBar1.InvokeRequired)
-            {
-                Invoke(new Action<int, int>(InvokeProgressBarUpdate), value, maximum);
-                return;
-            }
-
-            progressBar1.Maximum = maximum;
-            progressBar1.Value = value;
         }
 
         private async void btnScan_Click(object sender, EventArgs e)
         {
-            _startIpAddress = IPAddress.Parse(maskedStartIP.Text);
-            _endIpAddress = IPAddress.Parse(maskedEndIP.Text);
-
-            lvIPAddresses.Items.Clear();
-
-            _bPingBackup = chkPingBackup.Checked;
-
-
-            EnableDisableControls(false);
-            await ScanIpRangeViaPing(_startIpAddress, _endIpAddress);
-
-            ResultsWindow result = new ResultsWindow(maskedStartIP.Text, maskedEndIP.Text, _totalAddresses, _overallWatch.ElapsedMilliseconds, _reachableAddresses, _unreachableAddresses);
-            result.ShowDialog();
-            EnableDisableControls(true);
-        }
-
-        private void Form1_Load(object sender, EventArgs e)
-        {
-            maskedStartIP.ValidatingType = typeof(IPAddress);
-            maskedEndIP.ValidatingType = typeof(IPAddress);
-
-
-            _imageList.Images.Add("error", Resources.error);
-            _imageList.Images.Add("success", Resources.success);
-            _imageList.Images.Add("maybe", Resources.maybe);
-
-
-            lvIPAddresses.SmallImageList = _imageList;
-
-        }
-
-        private void EnableDisableControls(bool bEnable)
-        {
-            btnScan.Enabled = bEnable;
-            maskedStartIP.Enabled = bEnable;
-            maskedEndIP.Enabled = bEnable;
-            chkPingBackup.Enabled = bEnable;
-        }
-
-        private void InvokeToListView(ListViewItem lvItem)
-        {
-            if (lvIPAddresses.InvokeRequired)
+            if (_scanCancellation != null)
             {
-                Invoke(new InvokeToListViewDelegate(InvokeToListView), lvItem);
+                btnScan.Enabled = false;
+                lblStatus.Text = "Cancelling...";
+                _scanCancellation.Cancel();
                 return;
             }
 
-            lvIPAddresses.Items.Add(lvItem);
+            if (!IpRange.TryCreate(maskedStartIP.Text, maskedEndIP.Text, out var range, out var error))
+            {
+                MessageBox.Show(this, error, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
 
+            using var cancellation = new CancellationTokenSource();
+            _scanCancellation = cancellation;
+            ShowScanning(true);
+
+            _pendingResults.Clear();
+            _results.Clear();
+            RefreshList();
+            progressBar1.Value = 0;
+            progressBar1.Maximum = range.Count;
+            lblStatus.Text = $"Scanning {range.Count:N0} addresses...";
+            resultsTimer.Start();
+
+            ScanSummary? summary = null;
+            try
+            {
+                // Task.Run keeps the scan's setup work from freezing the window.
+                summary = await Task.Run(() =>
+                    NetworkScanner.CreateDefault().ScanAsync(range, _pendingResults.Enqueue, cancellation.Token));
+            }
+            catch (Exception ex)
+            {
+                if (!IsDisposed)
+                {
+                    lblStatus.Text = "The scan stopped because of an error.";
+                    MessageBox.Show(this, $"The scan could not be completed.\n\n{ex.Message}", Text,
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+            finally
+            {
+                _scanCancellation = null;
+            }
+
+            // The window may have been closed during the scan.
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            resultsTimer.Stop();
+            ShowPendingResults();
+            ShowScanning(false);
+
+            if (summary != null)
+            {
+                ShowSummary(range, summary);
+            }
         }
 
-        private void InvokeToListViewBatch(List<ListViewItem> items)
+        private void ShowSummary(IpRange range, ScanSummary summary)
         {
-            if (lvIPAddresses.InvokeRequired)
+            var status = summary.Cancelled
+                ? $"Scan cancelled after {summary.Scanned:N0} of {range.Count:N0} addresses. Devices found: {summary.Online:N0}"
+                : $"Scan complete. Devices found: {summary.Online:N0}";
+            if (summary.NameLookupFailures > 0)
             {
-                Invoke(new Action<List<ListViewItem>>(InvokeToListViewBatch), items);
+                status += $" ({summary.NameLookupFailures:N0} host name lookups failed)";
+            }
+
+            lblStatus.Text = status;
+
+            if (!summary.Cancelled)
+            {
+                using var results = new ResultsWindow(range.Start.ToString(), range.End.ToString(), summary);
+                results.ShowDialog(this);
+            }
+        }
+
+        private void ShowScanning(bool scanning)
+        {
+            btnScan.Text = scanning ? "Cancel" : "Scan";
+            btnScan.Enabled = true;
+            maskedStartIP.Enabled = !scanning;
+            maskedEndIP.Enabled = !scanning;
+        }
+
+        private void resultsTimer_Tick(object sender, EventArgs e) => ShowPendingResults();
+
+        private void ShowPendingResults()
+        {
+            if (_pendingResults.IsEmpty)
+            {
                 return;
             }
 
             lvIPAddresses.BeginUpdate();
             try
             {
-                foreach (var item in items)
+                while (_pendingResults.TryDequeue(out var result))
                 {
-                    lvIPAddresses.Items.Add(item);
+                    var key = SortKey(result.Address);
+                    _results[key] = result;
+
+                    if (IsVisible(result))
+                    {
+                        // Results arrive out of order, so insert each one in its place.
+                        var index = ~_displayedKeys.BinarySearch(key);
+                        _displayedKeys.Insert(index, key);
+                        lvIPAddresses.Items.Insert(index, CreateItem(result));
+                    }
                 }
             }
             finally
@@ -261,17 +161,62 @@ namespace SimpleIPScan
                 lvIPAddresses.EndUpdate();
             }
 
+            progressBar1.Value = Math.Min(_results.Count, progressBar1.Maximum);
         }
 
-        private void InvokeStatuslabelUpdate(string text)
-        {
-            if (lblStatus.InvokeRequired)
-            {
-                Invoke(new Action<string>(InvokeStatuslabelUpdate), text);
-                return;
-            }
+        private void chkHideUnused_CheckedChanged(object sender, EventArgs e) => RefreshList();
 
-            lblStatus.Text = "Scanning IP Address: " + text;
+        private void RefreshList()
+        {
+            var visible = _results.Where(entry => IsVisible(entry.Value)).ToList();
+
+            _displayedKeys.Clear();
+            _displayedKeys.AddRange(visible.Select(entry => entry.Key));
+
+            lvIPAddresses.BeginUpdate();
+            lvIPAddresses.Items.Clear();
+            lvIPAddresses.Items.AddRange(visible.Select(entry => CreateItem(entry.Value)).ToArray());
+            lvIPAddresses.EndUpdate();
+        }
+
+        private bool IsVisible(ScanResult result) =>
+            !chkHideUnused.Checked || result.Status != HostStatus.NotFound;
+
+        private static uint SortKey(IPAddress address)
+        {
+            var bytes = address.GetAddressBytes();
+            return (uint)(bytes[0] << 24 | bytes[1] << 16 | bytes[2] << 8 | bytes[3]);
+        }
+
+        private static ListViewItem CreateItem(ScanResult result)
+        {
+            var (image, status) = result.Status switch
+            {
+                HostStatus.Online => ("success", "Online"),
+                HostStatus.NameOnly => ("maybe", "Offline, name in DNS"),
+                _ => ("error", "Not found"),
+            };
+
+            var ping = result.PingTime is { } time
+                ? time.TotalMilliseconds < 1 ? "< 1 ms" : $"{time.TotalMilliseconds:0} ms"
+                : result.Status == HostStatus.Online ? "No reply" : "";
+
+            return new ListViewItem(
+                [
+                    result.Address.ToString(),
+                    status,
+                    result.HostName ?? (result.NameLookupFailed ? "(lookup failed)" : ""),
+                    ping,
+                    result.MacAddress is { } mac ? MacVendors.Format(mac) : "",
+                    result.Manufacturer ?? "",
+                ],
+                image);
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            _scanCancellation?.Cancel();
+            base.OnFormClosed(e);
         }
     }
 }

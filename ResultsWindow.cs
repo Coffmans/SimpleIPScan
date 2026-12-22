@@ -1,44 +1,29 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows.Forms;
+﻿using SimpleIPScan.Core;
 
 namespace SimpleIPScan
 {
     public partial class ResultsWindow : Form
     {
-        string _startingIp = string.Empty;
-        string _endingIp = string.Empty;
-        private long _totaltime = -1;
-        long _reachableIps = 0;
-        long _unreachableIps = 0;
-        long _totalIps = 0;
-        public ResultsWindow(string startingIP, string endingIP, long totalAddresses, long totalTime, long reachableIps, long unreachaableIps)
+        private readonly string _startingIp;
+        private readonly string _endingIp;
+        private readonly ScanSummary _summary;
+
+        public ResultsWindow(string startingIp, string endingIp, ScanSummary summary)
         {
             InitializeComponent();
 
-            _startingIp = startingIP;
-            _endingIp = endingIP;
-            _totaltime = totalTime;
-            _reachableIps = reachableIps;
-            _unreachableIps = unreachaableIps;
-            _totalIps = totalAddresses;
+            _startingIp = startingIp;
+            _endingIp = endingIp;
+            _summary = summary;
         }
 
         private void ResultsWindow_Load(object sender, EventArgs e)
         {
             txtIPRange.Text = _startingIp + " - " + _endingIp;
-            txtTotalNumber.Text = _totalIps.ToString();
-            txtTotalReachable.Text = _reachableIps.ToString();
-            txtTotalUnreachable.Text = _unreachableIps.ToString();
-            var totalTime = (_totaltime / 1000).ToString() + "." + (_totaltime % 1000).ToString() + " secs";
-            txtTotalTime.Text = totalTime;
-
+            txtTotalNumber.Text = _summary.Scanned.ToString("N0");
+            txtTotalReachable.Text = _summary.Online.ToString("N0");
+            txtTotalUnreachable.Text = (_summary.Scanned - _summary.Online).ToString("N0");
+            txtTotalTime.Text = _summary.Elapsed.TotalSeconds.ToString("N1") + " secs";
         }
     }
 }

@@ -32,7 +32,7 @@ public class MainWindowTests
         PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
         PresentationTraceSources.DataBindingSource.Listeners.Add(new TextWriterTraceListener(new StringWriter(bindingErrors)));
 
-        var app = new App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var app = new App.App { SkipStartup = true, ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.InitializeComponent();
         ThemeSetting.Apply(Theme.Light);
 
@@ -171,6 +171,7 @@ public class MainWindowTests
         Capture(window, "7-scheduled");
         window.Close();
         Assert.False(window.IsVisible);
+        Assert.Single(app.Windows); // Only this one was ever opened.
         await scheduler.CheckAsync();
         Assert.StartsWith("Scheduled scan at", model.StatusText);
         app.ShowWindow();

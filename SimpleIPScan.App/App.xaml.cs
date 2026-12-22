@@ -28,9 +28,19 @@ public partial class App : Application
 
     private bool _isExiting;
 
+    /// <summary>
+    /// Tests set this, because WPF calls OnStartup even if the app is only created and never run.
+    /// It keeps them away from the user's own history and settings.
+    /// </summary>
+    internal bool SkipStartup { get; init; }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (SkipStartup)
+        {
+            return;
+        }
 
         _instance = new SingleInstance("SimpleIPScan", () => Dispatcher.InvokeAsync(ShowWindow));
         if (!_instance.IsFirst)

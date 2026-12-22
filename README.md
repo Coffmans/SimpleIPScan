@@ -13,16 +13,23 @@ It checks every address in the desired range (start to end) and shows, for each 
 
 Many phones use a randomized MAC address, so their manufacturer cannot be shown.
 
+You can sort and search the list, export it as a CSV file, and open a device in your browser or with Remote Desktop. The window follows the Windows light or dark theme unless you choose one.
+
 ## Building
 
 You need Windows and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ```bash
-dotnet run --project SimpleIPScan.csproj
-dotnet test SimpleIPScan.Tests
+dotnet run --project SimpleIPScan.App
+dotnet test
 ```
 
-`SimpleIPScan.Core` holds the scanning code, separate from the window.
+| Project | Contents |
+|---|---|
+| `SimpleIPScan.App` | The WPF window |
+| `SimpleIPScan.Core` | The scanning code and the window's logic, with no user interface code |
+| `SimpleIPScan.Tests` | Tests for `SimpleIPScan.Core` |
+| `SimpleIPScan.App.Tests` | Opens the real window with a made-up network |
 
 ## Screenshot
 

@@ -3,11 +3,13 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.7.34024.191
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimpleIPScan", "SimpleIPScan.csproj", "{43DCF537-03CA-431C-9496-3D5D0B474291}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimpleIPScan.App", "SimpleIPScan.App\SimpleIPScan.App.csproj", "{43DCF537-03CA-431C-9496-3D5D0B474291}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimpleIPScan.Core", "SimpleIPScan.Core\SimpleIPScan.Core.csproj", "{5A16F495-2601-48CB-9AEB-492FF8776B0F}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimpleIPScan.Tests", "SimpleIPScan.Tests\SimpleIPScan.Tests.csproj", "{0559AE38-B072-4CB2-9E5A-99C54AE94EEE}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimpleIPScan.App.Tests", "SimpleIPScan.App.Tests\SimpleIPScan.App.Tests.csproj", "{6901CF63-752F-4BE6-BEBE-18C661764289}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -27,6 +29,10 @@ Global
 		{0559AE38-B072-4CB2-9E5A-99C54AE94EEE}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{0559AE38-B072-4CB2-9E5A-99C54AE94EEE}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{0559AE38-B072-4CB2-9E5A-99C54AE94EEE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6901CF63-752F-4BE6-BEBE-18C661764289}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6901CF63-752F-4BE6-BEBE-18C661764289}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6901CF63-752F-4BE6-BEBE-18C661764289}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6901CF63-752F-4BE6-BEBE-18C661764289}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -1,0 +1,229 @@
+<Window x:Class="SimpleIPScan.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:SimpleIPScan.Core.ViewModels;assembly=SimpleIPScan.Core"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance vm:MainViewModel}"
+        Title="Simple IP Scan"
+        Width="1180" Height="760" MinWidth="860" MinHeight="480"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleWhenTrue" />
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,14,0,2" />
+        </Style>
+
+        <Style x:Key="FieldValue" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <!-- The color always appears beside the status in words. -->
+        <Style x:Key="StatusDot" TargetType="Ellipse">
+            <Setter Property="Width" Value="10" />
+            <Setter Property="Height" Value="10" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Fill" Value="#8A8A8A" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Status}" Value="Online">
+                    <Setter Property="Fill" Value="#2EA043" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="NameOnly">
+                    <Setter Property="Fill" Value="#D29922" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <DockPanel>
+            <ComboBox x:Name="ThemePicker" DockPanel.Dock="Right" Width="110" VerticalAlignment="Center"
+                      AutomationProperties.Name="Theme" ToolTip="Theme"
+                      SelectionChanged="ThemePicker_SelectionChanged" />
+            <Button DockPanel.Dock="Right" Margin="8,0" Content="Export..." VerticalAlignment="Center"
+                    ToolTip="Save the devices in the list as a CSV file" Click="Export_Click" />
+
+            <StackPanel Orientation="Horizontal">
+                <TextBox x:Name="StartBox" Width="140" VerticalAlignment="Center"
+                         AutomationProperties.Name="Start address" ToolTip="Start address"
+                         Text="{Binding StartAddress, UpdateSourceTrigger=PropertyChanged}"
+                         IsEnabled="{Binding IsIdle}" KeyDown="AddressBox_KeyDown" />
+                <TextBlock Text="to" Margin="8,0" VerticalAlignment="Center" />
+                <TextBox Width="140" VerticalAlignment="Center"
+                         AutomationProperties.Name="End address" ToolTip="End address"
+                         Text="{Binding EndAddress, UpdateSourceTrigger=PropertyChanged}"
+                         IsEnabled="{Binding IsIdle}" KeyDown="AddressBox_KeyDown" />
+                <Button x:Name="ScanButton" Width="90" Margin="8,0,0,0" VerticalAlignment="Center"
+                        Style="{DynamicResource AccentButtonStyle}"
+                        Content="{Binding ScanButtonText}" IsEnabled="{Binding CanScanOrCancel}"
+                        Click="ScanButton_Click" />
+            </StackPanel>
+        </DockPanel>
+
+        <StackPanel Grid.Row="1" Margin="0,12">
+            <Border Padding="12,8" Margin="0,0,0,12" CornerRadius="4" Background="#33E5484D"
+                    BorderBrush="#E5484D" BorderThickness="1">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Error}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Text="{Binding Error}" TextWrapping="Wrap" />
+            </Border>
+
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Search" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <TextBox x:Name="SearchBox" Width="280" VerticalAlignment="Center"
+                         AutomationProperties.Name="Search devices"
+                         ToolTip="Search by address, name, MAC address or manufacturer (Ctrl+F)"
+                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+                <CheckBox Content="Show unused addresses" Margin="16,0,0,0" VerticalAlignment="Center"
+                          IsChecked="{Binding ShowUnused}" />
+            </StackPanel>
+        </StackPanel>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="360" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="300" MinWidth="240" />
+            </Grid.ColumnDefinitions>
+
+            <DataGrid x:Name="DeviceGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                      SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="None"
+                      CanUserReorderColumns="True" CanUserResizeRows="False"
+                      AutomationProperties.Name="Devices"
+                      SelectedItem="{Binding SelectedDevice}"
+                      PreviewMouseRightButtonDown="DeviceGrid_PreviewMouseRightButtonDown"
+                      ContextMenuOpening="DeviceGrid_ContextMenuOpening">
+                <DataGrid.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Open in browser" Click="OpenInBrowser_Click" />
+                        <MenuItem Header="Remote Desktop" Click="RemoteDesktop_Click" />
+                        <Separator />
+                        <MenuItem Header="Copy IP address" Click="CopyAddress_Click" />
+                        <MenuItem Header="Copy MAC address" Click="CopyMacAddress_Click"
+                                  IsEnabled="{Binding SelectedDevice.HasMacAddress, FallbackValue=False}" />
+                    </ContextMenu>
+                </DataGrid.ContextMenu>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="IP Address" Width="130"
+                                        Binding="{Binding Address}" SortMemberPath="AddressSort" />
+                    <DataGridTemplateColumn Header="Status" Width="180" SortMemberPath="Status">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Style="{StaticResource StatusDot}" />
+                                    <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Host Name" Width="2*" MinWidth="120" Binding="{Binding HostName}" />
+                    <DataGridTextColumn Header="Ping" Width="80" Binding="{Binding Ping}" SortMemberPath="PingSort" />
+                    <DataGridTextColumn Header="Manufacturer" Width="2*" MinWidth="120" Binding="{Binding Manufacturer}" />
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock x:Name="EmptyMessage" IsHitTestVisible="False" TextWrapping="Wrap" Margin="24"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+
+            <GridSplitter Grid.Column="1" Width="12" HorizontalAlignment="Center" Background="Transparent" />
+
+            <Border Grid.Column="2" Padding="16" CornerRadius="8" BorderThickness="1"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                <Grid>
+                    <TextBlock Text="Select a device to see its details." TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedDevice}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <ContentControl x:Name="DetailsPanel" Content="{Binding SelectedDevice}" Focusable="False">
+                        <ContentControl.Style>
+                            <Style TargetType="ContentControl">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedDevice}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ContentControl.Style>
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold"
+                                                   TextWrapping="Wrap" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                            <Ellipse Style="{StaticResource StatusDot}" />
+                                            <TextBlock Text="{Binding StatusText}" />
+                                        </StackPanel>
+
+                                        <TextBlock Style="{StaticResource FieldLabel}" Text="IP address" />
+                                        <TextBlock Style="{StaticResource FieldValue}" Text="{Binding Address}" />
+                                        <TextBlock Style="{StaticResource FieldLabel}" Text="Host name" />
+                                        <TextBlock Style="{StaticResource FieldValue}" Text="{Binding HostNameDetail}" />
+                                        <TextBlock Style="{StaticResource FieldLabel}" Text="Ping" />
+                                        <TextBlock Style="{StaticResource FieldValue}" Text="{Binding PingDetail}" />
+                                        <TextBlock Style="{StaticResource FieldLabel}" Text="MAC address" />
+                                        <TextBlock Style="{StaticResource FieldValue}" Text="{Binding MacAddressDetail}" />
+                                        <TextBlock Style="{StaticResource FieldLabel}" Text="Manufacturer" />
+                                        <TextBlock Style="{StaticResource FieldValue}" Text="{Binding ManufacturerDetail}" />
+
+                                        <Button Margin="0,20,0,0" HorizontalAlignment="Stretch"
+                                                Content="Open in browser" Click="OpenInBrowser_Click" />
+                                        <Button Margin="0,8,0,0" HorizontalAlignment="Stretch"
+                                                Content="Remote Desktop" Click="RemoteDesktop_Click" />
+                                        <Button Margin="0,8,0,0" HorizontalAlignment="Stretch"
+                                                Content="Copy IP address" Click="CopyAddress_Click" />
+                                        <Button Margin="0,8,0,0" HorizontalAlignment="Stretch"
+                                                Content="Copy MAC address" Click="CopyMacAddress_Click"
+                                                IsEnabled="{Binding HasMacAddress}" />
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <DockPanel Grid.Row="3" Margin="0,12,0,0">
+            <TextBlock DockPanel.Dock="Right" FontWeight="SemiBold"
+                       Text="{Binding OnlineCount, StringFormat='Online: {0:N0}'}" />
+            <ProgressBar DockPanel.Dock="Right" Width="200" Margin="16,0" VerticalAlignment="Center"
+                         AutomationProperties.Name="Scan progress"
+                         Maximum="{Binding ProgressMaximum}" Value="{Binding ScannedCount, Mode=OneWay}"
+                         Visibility="{Binding IsScanning, Converter={StaticResource VisibleWhenTrue}}" />
+            <TextBlock Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+    </Grid>
+</Window>

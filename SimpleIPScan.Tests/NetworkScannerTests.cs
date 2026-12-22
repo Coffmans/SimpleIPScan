@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Net;
 using System.Net.NetworkInformation;
 using SimpleIPScan.Core;
 
@@ -8,21 +7,6 @@ namespace SimpleIPScan.Tests;
 public class NetworkScannerTests
 {
     private static readonly PhysicalAddress XeroxMac = PhysicalAddress.Parse("00-00-00-12-34-56");
-
-    private sealed class FakeNetwork : IPingProbe, IMacAddressProbe, IHostNameProbe
-    {
-        public Func<string, CancellationToken, Task<TimeSpan?>> Ping = (_, _) => Task.FromResult<TimeSpan?>(null);
-        public Func<string, PhysicalAddress?> Mac = _ => null;
-        public Func<string, HostNameResult> Name = _ => new HostNameResult(null);
-
-        public Task<TimeSpan?> PingAsync(IPAddress address, CancellationToken token) => Ping(address.ToString(), token);
-
-        Task<PhysicalAddress?> IMacAddressProbe.FindAsync(IPAddress address, CancellationToken token) =>
-            Task.FromResult(Mac(address.ToString()));
-
-        Task<HostNameResult> IHostNameProbe.FindAsync(IPAddress address, CancellationToken token) =>
-            Task.FromResult(Name(address.ToString()));
-    }
 
     private static async Task<(ScanSummary Summary, List<ScanResult> Results)> Scan(
         FakeNetwork network, string start, string end, int maxParallel = 8, CancellationToken token = default)
